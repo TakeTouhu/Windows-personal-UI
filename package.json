@@ -13,7 +13,9 @@
     "e2e": "npm run build && playwright test",
     "prebuild": "node scripts/make-icon.mjs",
     "start": "npm run build && electron .",
-    "test:electron": "npm run build && xvfb-run -a playwright test -c playwright.electron.config.ts"
+    "test:electron": "npm run build && xvfb-run -a playwright test -c playwright.electron.config.ts",
+    "dist:win": "npm run build && electron-builder --win zip --x64 --publish never",
+    "dist:win:installer": "npm run build && electron-builder --win nsis portable --x64 --publish never --config.win.signAndEditExecutable=true"
   },
   "dependencies": {
     "koffi": "^2.16.4",
@@ -23,8 +25,37 @@
     "@playwright/test": "1.63.0",
     "@types/node": "^26.6.12",
     "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "build": {
+    "appId": "com.mypanel.launcher",
+    "productName": "MyPanel",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/koffi/build/koffi/!(win32_x64)/**",
+      "!node_modules/koffi/{src,vendor,doc}/**"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "icon": "build/icon.png",
+      "target": "zip",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
