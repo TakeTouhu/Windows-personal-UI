@@ -1,0 +1,90 @@
+import { describe, expect, test } from 'vitest';
+import type { Tile } from '../../src/shared/types';
+import {
+  applyResize,
+  canPlace,
+  findFreeSpot,
+  inBounds,
+  matchSize,
+  moveRect,
+  overlaps,
+  rectFromPoints,
+  snapMove,
+  snapResize,
+} from '../../src/shared/layout';
+
+function t(p: Partial<Tile> & { id: string }): Tile {
+  return {
+    x: 0, y: 0, w: 10, h: 10,
+    label: 'x', color: 'slate', trigger: 'double', hotkey: null, target: null,
+    ...p,
+  };
+}
+
+describe('layout', () => {
+  test('overlaps: touching edges do not overlap', () => {
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 10, h: 10 })).toBe(false);
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 9, y: 9, w: 5, h: 5 })).toBe(true);
+  });
+
+  test('inBounds: integer, >= MIN_TILE, inside GRID', () => {
+    expect(inBounds({ x: 50, y: 0, w: 10, h: 10 })).toBe(true);
+    expect(inBounds({ x: 51, y: 0, w: 10, h: 10 })).toBe(false);
+    expect(inBounds({ x: 0, y: 0, w: 2, h: 10 })).toBe(false);
+    expect(inBounds({ x: 0.5, y: 0, w: 10, h: 10 })).toBe(false);
+  });
+
+  test('canPlace ignores the tile being moved', () => {
+    const tiles = [t({ id: 'a', x: 0, y: 0, w: 10, h: 10 })];
+    expect(canPlace({ x: 5, y: 0, w: 10, h: 10 }, tiles)).toBe(false);
+    expect(canPlace({ x: 5, y: 0, w: 10, h: 10 }, tiles, 'a')).toBe(true);
+  });
+
+  test('rectFromPoints floors the min corner, ceils the max corner, any drag direction', () => {
+    expect(rectFromPoints({ x: 22, y: 20 }, { x: 10, y: 10 })).toEqual({ x: 10, y: 10, w: 12, h: 10 });
+    expect(rectFromPoints({ x: 5.4, y: 2.2 }, { x: 1.1, y: 8.9 })).toEqual({ x: 1, y: 2, w: 5, h: 7 });
+    expect(rectFromPoints({ x: -5, y: 58 }, { x: 3, y: 70 })).toEqual({ x: 0, y: 58, w: 3, h: 2 });
+  });
+
+  test('moveRect keeps size and clamps into the panel', () => {
+    expect(moveRect({ x: 55, y: 0, w: 10, h: 10 }, 0, 0)).toEqual({ x: 50, y: 0, w: 10, h: 10 });
+    expect(moveRect({ x: 5, y: 5, w: 10, h: 10 }, -9, 3)).toEqual({ x: 0, y: 8, w: 10, h: 10 });
+  });
+
+  test('applyResize moves only the grabbed edges and keeps MIN_TILE', () => {
+    expect(applyResize({ x: 10, y: 10, w: 5, h: 5 }, { left: true }, -3, 0)).toEqual({ x: 7, y: 10, w: 8, h: 5 });
+    expect(applyResize({ x: 10, y: 10, w: 5, h: 5 }, { right: true }, -10, 0)).toEqual({ x: 10, y: 10, w: 3, h: 5 });
+    expect(applyResize({ x: 10, y: 10, w: 5, h: 5 }, { bottom: true }, 0, 100)).toEqual({ x: 10, y: 10, w: 5, h: 50 });
+  });
+
+  test('snapMove aligns to a neighbour edge within threshold and reports a guide', () => {
+    const r = snapMove({ x: 31, y: 5, w: 8, h: 8 }, [{ x: 20, y: 20, w: 10, h: 10 }], 2);
+    expect(r.rect).toEqual({ x: 30, y: 5, w: 8, h: 8 });
+    expect(r.guides).toEqual([{ axis: 'x', pos: 30 }]);
+  });
+
+  test('snapMove snaps to panel edges', () => {
+    expect(snapMove({ x: 1, y: 58 - 10, w: 10, h: 10 }, [], 2).rect).toEqual({ x: 0, y: 50, w: 10, h: 10 });
+  });
+
+  test('snapResize matches a neighbour width', () => {
+    const r = snapResize({ x: 0, y: 0, w: 14, h: 10 }, { right: true }, [{ x: 30, y: 20, w: 15, h: 10 }], 2);
+    expect(r.rect.w).toBe(15);
+    expect(r.guides).toContainEqual({ axis: 'x', pos: 15 });
+  });
+
+  test('matchSize keeps top-left and refuses overlap / out of bounds', () => {
+    const a = t({ id: 'a', x: 0, y: 0, w: 5, h: 5 });
+    expect(matchSize(a, { x: 0, y: 20, w: 10, h: 8 }, 'both', [a])).toEqual({ ok: true, rect: { x: 0, y: 0, w: 10, h: 8 } });
+    expect(matchSize(a, { x: 0, y: 20, w: 10, h: 8 }, 'width', [a])).toEqual({ ok: true, rect: { x: 0, y: 0, w: 10, h: 5 } });
+    expect(matchSize(a, { x: 0, y: 20, w: 10, h: 8 }, 'both', [a, t({ id: 'b', x: 6, y: 0, w: 5, h: 5 })])).toEqual({ ok: false, reason: 'overlap' });
+    expect(matchSize(t({ id: 'c', x: 55, y: 0, w: 5, h: 5 }), { x: 0, y: 0, w: 10, h: 10 }, 'both', [])).toEqual({ ok: false, reason: 'out-of-bounds' });
+  });
+
+  test('findFreeSpot prefers the given point, else scans rows top-left first', () => {
+    const tiles = [t({ id: 'a', x: 0, y: 0, w: 10, h: 10 })];
+    expect(findFreeSpot(6, 6, tiles, { x: 30, y: 30 })).toEqual({ x: 30, y: 30, w: 6, h: 6 });
+    expect(findFreeSpot(6, 6, tiles, { x: 2, y: 2 })).toEqual({ x: 10, y: 0, w: 6, h: 6 });
+    expect(findFreeSpot(61, 6, tiles)).toBeNull();
+  });
+});
