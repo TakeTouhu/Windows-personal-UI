@@ -88,3 +88,9 @@ describe('layout', () => {
     expect(findFreeSpot(61, 6, tiles)).toBeNull();
   });
 });
+
+test('snapMove does not report guides lying on the panel border', () => {
+  const r = snapMove({ x: 11, y: 0, w: 10, h: 10 }, [{ x: 0, y: 0, w: 10, h: 10 }], 2);
+  expect(r.rect).toEqual({ x: 10, y: 0, w: 10, h: 10 });
+  expect(r.guides).toEqual([{ axis: 'x', pos: 10 }]);
+});

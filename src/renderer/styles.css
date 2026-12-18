@@ -122,3 +122,77 @@ button { font: inherit; color: inherit; }
   z-index: 50;
   pointer-events: none;
 }
+
+/* 編集モード */
+.tile[data-selected='true'] .tile-body { outline: 2px solid #8fb8ff; outline-offset: -1px; }
+.tile--dragging { opacity: 0.35; }
+.handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 3px;
+  background: #8fb8ff;
+  border: 2px solid #0e1830;
+  z-index: 5;
+}
+.handle--n { left: 50%; top: 3px; cursor: ns-resize; }
+.handle--s { left: 50%; top: calc(100% - 3px); cursor: ns-resize; }
+.handle--e { left: calc(100% - 3px); top: 50%; cursor: ew-resize; }
+.handle--w { left: 3px; top: 50%; cursor: ew-resize; }
+.handle--ne { left: calc(100% - 3px); top: 3px; cursor: nesw-resize; }
+.handle--nw { left: 3px; top: 3px; cursor: nwse-resize; }
+.handle--se { left: calc(100% - 3px); top: calc(100% - 3px); cursor: nwse-resize; }
+.handle--sw { left: 3px; top: calc(100% - 3px); cursor: nesw-resize; }
+.ghost {
+  position: absolute;
+  border-radius: 10px;
+  border: 2px dashed #8fb8ff;
+  background: rgba(143, 184, 255, 0.15);
+  pointer-events: none;
+  z-index: 6;
+}
+.ghost[data-invalid='true'] { border-color: #ff7a7a; background: rgba(255, 90, 90, 0.18); }
+.guide { position: absolute; background: #ffd166; pointer-events: none; z-index: 7; }
+.guide--x { top: 0; bottom: 0; width: 1px; }
+.guide--y { left: 0; right: 0; height: 1px; }
+.app--gesture .toolbar { pointer-events: none; opacity: 0.2; }
+
+/* ダイアログ */
+.dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+  border-radius: 16px;
+}
+.dialog {
+  width: 90%;
+  max-height: 90%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #1c2029;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.dialog-title { font-size: 15px; font-weight: 600; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog button {
+  border: none;
+  border-radius: 6px;
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+.dialog button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.dialog button:disabled { opacity: 0.4; cursor: default; }
+.dialog button.primary { background: #2d5fa8; }
+.dialog button.primary:hover:not(:disabled) { background: #3a72c4; }

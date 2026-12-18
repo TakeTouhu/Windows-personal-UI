@@ -22,6 +22,8 @@ export type MatchMode = 'both' | 'width' | 'height';
 export type MatchResult = { ok: true; rect: Rect } | { ok: false; reason: 'overlap' | 'out-of-bounds' };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+/** パネルの縁に重なるガイドは見えないので出さない */
+const visibleGuide = (pos: number | null): pos is number => pos !== null && pos > 0 && pos < GRID;
 
 export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -112,12 +114,12 @@ export function snapMove(r: Rect, others: Rect[], threshold: number = SNAP_UNITS
   const cx = nearest(r.x, moveCandidates(others.map((o) => o.x), others.map((o) => o.w), r.w), threshold);
   if (cx) {
     x = cx.value;
-    if (cx.guide !== null) guides.push({ axis: 'x', pos: cx.guide });
+    if (visibleGuide(cx.guide)) guides.push({ axis: 'x', pos: cx.guide });
   }
   const cy = nearest(r.y, moveCandidates(others.map((o) => o.y), others.map((o) => o.h), r.h), threshold);
   if (cy) {
     y = cy.value;
-    if (cy.guide !== null) guides.push({ axis: 'y', pos: cy.guide });
+    if (visibleGuide(cy.guide)) guides.push({ axis: 'y', pos: cy.guide });
   }
   return { rect: moveRect({ x, y, w: r.w, h: r.h }, 0, 0), guides };
 }
@@ -164,13 +166,13 @@ export function snapResize(r: Rect, edges: ResizeEdges, others: Rect[], threshol
     const s = snapEdge(r.x, r.w, !!edges.right, others.map((o) => o.x), others.map((o) => o.w), threshold);
     x = s.start;
     w = s.size;
-    if (s.guide !== null) guides.push({ axis: 'x', pos: s.guide });
+    if (visibleGuide(s.guide)) guides.push({ axis: 'x', pos: s.guide });
   }
   if (edges.top || edges.bottom) {
     const s = snapEdge(r.y, r.h, !!edges.bottom, others.map((o) => o.y), others.map((o) => o.h), threshold);
     y = s.start;
     h = s.size;
-    if (s.guide !== null) guides.push({ axis: 'y', pos: s.guide });
+    if (visibleGuide(s.guide)) guides.push({ axis: 'y', pos: s.guide });
   }
   return { rect: { x, y, w, h }, guides };
 }

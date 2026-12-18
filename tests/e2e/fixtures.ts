@@ -102,3 +102,26 @@ export function configWith(tiles: Partial<Tile>[], settings: Partial<Settings> =
     })),
   };
 }
+
+export async function enterEdit(page: Page): Promise<void> {
+  await page.getByTestId('edit-toggle').click();
+  await page.getByTestId('toolbar').waitFor();
+}
+
+export async function drag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+  await page.mouse.move(from[0], from[1]);
+  await page.mouse.down();
+  await page.mouse.move(to[0], to[1], { steps: 5 });
+  await page.mouse.up();
+}
+
+export async function lastSavedOrNull(page: Page): Promise<Config | null> {
+  const saved = await calls(page, 'saveConfig');
+  return saved.length ? (saved[saved.length - 1][0] as Config) : null;
+}
+
+export async function lastSaved(page: Page): Promise<Config> {
+  const c = await lastSavedOrNull(page);
+  if (!c) throw new Error('saveConfig was never called');
+  return c;
+}

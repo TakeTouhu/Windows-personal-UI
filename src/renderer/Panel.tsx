@@ -1,4 +1,15 @@
-import { GRID, type Tile } from '../shared/types';
+import { useRef, useState } from 'preact/hooks';
+import {
+  applyResize,
+  canPlace,
+  moveRect,
+  rectFromPoints,
+  snapMove,
+  snapResize,
+  type Guide,
+  type ResizeEdges,
+} from '../shared/layout';
+import { GRID, MIN_TILE, SNAP_UNITS, type Point, type Rect, type Tile } from '../shared/types';
 import { TileView } from './TileView';
 
 export type Mode = 'normal' | 'edit';
@@ -6,30 +17,185 @@ export type Mode = 'normal' | 'edit';
 interface Props {
   tiles: Tile[];
   mode: Mode;
+  selectedId: string | null;
   onActivate(tile: Tile): void;
+  onSelect(id: string | null): void;
+  onCreate(rect: Rect): void;
+  onChangeRect(id: string, rect: Rect): void;
+  onOpenDialog(id: string): void;
+  onGestureChange?(active: boolean): void;
 }
 
 export const pct = (v: number) => `${(v / GRID) * 100}%`;
+const rectStyle = (r: Rect) => ({ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) });
 
-export function Panel({ tiles, mode, onActivate }: Props) {
+const HANDLES: Array<[string, ResizeEdges]> = [
+  ['n', { top: true }],
+  ['s', { bottom: true }],
+  ['e', { right: true }],
+  ['w', { left: true }],
+  ['ne', { top: true, right: true }],
+  ['nw', { top: true, left: true }],
+  ['se', { bottom: true, right: true }],
+  ['sw', { bottom: true, left: true }],
+];
+const EDGES = new Map(HANDLES);
+
+/** これ未満のポインタ移動はクリックとして扱う（px） */
+const CLICK_SLOP = 3;
+
+type Gesture = { pointerId: number; startPx: Point; moved: boolean } & (
+  | { kind: 'create'; startUnits: Point }
+  | { kind: 'move'; tileId: string; startRect: Rect }
+  | { kind: 'resize'; tileId: string; startRect: Rect; edges: ResizeEdges }
+);
+
+interface Preview {
+  rect: Rect;
+  valid: boolean;
+  guides: Guide[];
+  tileId: string | null;
+}
+
+export function Panel(props: Props) {
+  const { tiles, mode, selectedId } = props;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const gestureRef = useRef<Gesture | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const previewRef = useRef<Preview | null>(null);
+
+  const showPreview = (p: Preview | null) => {
+    previewRef.current = p;
+    setPreview(p);
+  };
+
+  const unitPx = () => panelRef.current!.getBoundingClientRect().width / GRID;
+  const toUnits = (e: PointerEvent): Point => {
+    const box = panelRef.current!.getBoundingClientRect();
+    const u = box.width / GRID;
+    return { x: (e.clientX - box.left) / u, y: (e.clientY - box.top) / u };
+  };
+
+  const end = (commit: boolean) => {
+    const g = gestureRef.current;
+    const p = previewRef.current;
+    gestureRef.current = null;
+    showPreview(null);
+    props.onGestureChange?.(false);
+    if (!g) return;
+    if (!g.moved) {
+      if (g.kind === 'create') props.onSelect(null);
+      else props.onSelect(g.tileId);
+      return;
+    }
+    if (!commit || !p || !p.valid) return;
+    if (g.kind === 'create') props.onCreate(p.rect);
+    else props.onChangeRect(g.tileId, p.rect);
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (mode !== 'edit' || e.button !== 0) return;
+    const el = e.target as HTMLElement;
+    const base = { pointerId: e.pointerId, startPx: { x: e.clientX, y: e.clientY }, moved: false };
+    const handle = el.closest<HTMLElement>('[data-handle]');
+    const tileEl = el.closest<HTMLElement>('[data-tile-id]');
+    if (handle && tileEl) {
+      const tile = tiles.find((t) => t.id === tileEl.dataset.tileId)!;
+      gestureRef.current = { ...base, kind: 'resize', tileId: tile.id, startRect: tile, edges: EDGES.get(handle.dataset.handle!)! };
+    } else if (tileEl) {
+      const tile = tiles.find((t) => t.id === tileEl.dataset.tileId)!;
+      gestureRef.current = { ...base, kind: 'move', tileId: tile.id, startRect: tile };
+    } else {
+      gestureRef.current = { ...base, kind: 'create', startUnits: toUnits(e) };
+    }
+    e.preventDefault();
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    const g = gestureRef.current;
+    if (!g) return;
+    const dxPx = e.clientX - g.startPx.x;
+    const dyPx = e.clientY - g.startPx.y;
+    if (!g.moved) {
+      if (Math.hypot(dxPx, dyPx) < CLICK_SLOP) return;
+      g.moved = true;
+      // クリック・ダブルクリックの対象が変わらないよう、ドラッグが始まってからポインタを捕まえる
+      panelRef.current!.setPointerCapture(g.pointerId);
+      props.onGestureChange?.(true);
+    }
+    if (g.kind === 'create') {
+      const rect = rectFromPoints(g.startUnits, toUnits(e));
+      const valid = rect.w >= MIN_TILE && rect.h >= MIN_TILE && canPlace(rect, tiles);
+      showPreview({ rect, valid, guides: [], tileId: null });
+      return;
+    }
+    const u = unitPx();
+    const dx = Math.round(dxPx / u);
+    const dy = Math.round(dyPx / u);
+    const others = tiles.filter((t) => t.id !== g.tileId);
+    const snapped =
+      g.kind === 'move'
+        ? snapMove(moveRect(g.startRect, dx, dy), others, SNAP_UNITS)
+        : snapResize(applyResize(g.startRect, g.edges, dx, dy), g.edges, others, SNAP_UNITS);
+    showPreview({ rect: snapped.rect, valid: canPlace(snapped.rect, tiles, g.tileId), guides: snapped.guides, tileId: g.tileId });
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (panelRef.current?.hasPointerCapture(e.pointerId)) panelRef.current.releasePointerCapture(e.pointerId);
+    end(true);
+  };
+
   return (
-    <div class={`panel panel--${mode}`} data-testid="panel">
-      {tiles.map((t) => (
+    <div
+      ref={panelRef}
+      class={`panel panel--${mode}`}
+      data-testid="panel"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => end(false)}
+      onLostPointerCapture={() => {
+        if (gestureRef.current) end(true);
+      }}
+    >
+      {tiles.map((t) => {
+        const selected = mode === 'edit' && t.id === selectedId;
+        const dragging = preview?.tileId === t.id;
+        return (
+          <div
+            key={t.id}
+            class={`tile${dragging ? ' tile--dragging' : ''}`}
+            data-testid="tile"
+            data-tile-id={t.id}
+            data-selected={selected ? 'true' : undefined}
+            style={rectStyle(t)}
+            onClick={(e) => {
+              if (mode === 'normal' && t.trigger === 'single' && e.detail <= 1) props.onActivate(t);
+            }}
+            onDblClick={() => {
+              if (mode === 'normal') {
+                if (t.trigger === 'double') props.onActivate(t);
+              } else {
+                props.onOpenDialog(t.id);
+              }
+            }}
+          >
+            <TileView tile={t} />
+            {selected && !preview &&
+              HANDLES.map(([name]) => <div key={name} class={`handle handle--${name}`} data-handle={name} data-testid={`handle-${name}`} />)}
+          </div>
+        );
+      })}
+      {preview && (
+        <div class="ghost" data-testid="ghost" data-invalid={preview.valid ? 'false' : 'true'} style={rectStyle(preview.rect)} />
+      )}
+      {preview?.guides.map((g, i) => (
         <div
-          key={t.id}
-          class="tile"
-          data-testid="tile"
-          data-tile-id={t.id}
-          style={{ left: pct(t.x), top: pct(t.y), width: pct(t.w), height: pct(t.h) }}
-          onClick={(e) => {
-            if (mode === 'normal' && t.trigger === 'single' && e.detail <= 1) onActivate(t);
-          }}
-          onDblClick={() => {
-            if (mode === 'normal' && t.trigger === 'double') onActivate(t);
-          }}
-        >
-          <TileView tile={t} />
-        </div>
+          key={i}
+          class={`guide guide--${g.axis}`}
+          data-testid="guide"
+          style={g.axis === 'x' ? { left: pct(g.pos) } : { top: pct(g.pos) }}
+        />
       ))}
     </div>
   );
