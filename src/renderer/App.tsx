@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
 import type { Config, Point, Rect, Tile } from '../shared/types';
 import { api } from './api';
+import { labelFromPath, NEW_TILE_LABEL } from './labels';
 import { hotkeyFailMessage, launchFailMessage } from './messages';
 import { Panel, type Mode } from './Panel';
 import { TileDialog } from './TileDialog';
 import { Toast } from './Toast';
 import { Toolbar } from './Toolbar';
 
-export const NEW_TILE_LABEL = '新しいグリッド';
 const DROP_TILE_SIZE = 6;
 
 type MatchStage = null | { kind: 'pick-ref' } | { kind: 'pick-mode'; refId: string };
@@ -17,13 +17,6 @@ const MATCH_FAIL = {
   overlap: 'ほかのグリッドと重なるため、サイズを合わせられません',
   'out-of-bounds': 'パネルからはみ出すため、サイズを合わせられません',
 } as const;
-
-/** パスの最後の名前から拡張子を除いたもの（グリッドの表示名に使う） */
-export function labelFromPath(p: string): string {
-  const base = p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-  const stem = base.replace(/\.[^.]+$/, '');
-  return stem || base;
-}
 
 function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -175,6 +168,12 @@ export function App() {
 
   const dialogTile = config.tiles.find((t) => t.id === dialogTileId) ?? null;
 
+  const saveTile = async (next: Tile) => {
+    setDialogTileId(null);
+    const status = await commit({ ...config, tiles: config.tiles.map((t) => (t.id === next.id ? next : t)) });
+    if (next.hotkey && status?.failedTileIds.includes(next.id)) toast(hotkeyFailMessage(next.hotkey));
+  };
+
   return (
     <div class={`app${gesture ? ' app--gesture' : ''}`}>
       <Panel
@@ -223,7 +222,18 @@ export function App() {
           </button>
         </div>
       )}
-      {dialogTile && <TileDialog tile={dialogTile} onClose={() => setDialogTileId(null)} />}
+      {dialogTile && (
+        <TileDialog
+          key={dialogTile.id}
+          tile={dialogTile}
+          takenHotkeys={[
+            config.settings.panelHotkey,
+            ...config.tiles.flatMap((t) => (t.id !== dialogTile.id && t.hotkey ? [t.hotkey] : [])),
+          ]}
+          onCancel={() => setDialogTileId(null)}
+          onSave={saveTile}
+        />
+      )}
       <Toast messages={messages} onDone={() => setMessages([])} />
     </div>
   );

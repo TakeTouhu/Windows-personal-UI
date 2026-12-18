@@ -226,7 +226,7 @@ button { font: inherit; color: inherit; }
   z-index: 30;
 }
 .dialog {
-  width: 90%;
+  width: min(90%, 640px);
   max-height: 90%;
   display: flex;
   flex-direction: column;
@@ -252,3 +252,89 @@ button { font: inherit; color: inherit; }
 .dialog button:disabled { opacity: 0.4; cursor: default; }
 .dialog button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .dialog button.primary:hover:not(:disabled) { background: #3d6bbd; }
+
+/* 登録ダイアログ */
+.dialog-form { display: contents; }
+/* 中身が多いときは本文だけをスクロールし、見出し・タブ・ボタンは縮めない */
+.dialog-title, .dialog-current, .tabs, .dialog-actions { flex: none; }
+.dialog-current {
+  font-size: 12px;
+  color: var(--text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid #e1e4ea; }
+.dialog .tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 6px 10px;
+  background: transparent;
+  font-size: 12px;
+}
+.dialog .tab--active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tab-panel { display: flex; flex-direction: column; gap: 8px; }
+.dialog input[type='text'],
+.dialog input[type='search'] {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #d5d9e0;
+  border-radius: 3px;
+  font: inherit;
+  background: #fff;
+  color: var(--text);
+}
+.dialog input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.dialog input[aria-invalid='true'] { border-color: var(--danger); }
+.app-list {
+  max-height: 160px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e1e4ea;
+  border-radius: 3px;
+}
+.dialog .app-item { border: none; border-radius: 0; padding: 6px 10px; text-align: left; background: transparent; }
+.dialog .app-item[aria-pressed='true'],
+.dialog .preset[aria-pressed='true'] { background: #e3ecfb; box-shadow: inset 0 0 0 1px var(--accent); }
+.list-note { padding: 12px; color: var(--text-sub); text-align: center; }
+.preset-group { display: flex; flex-direction: column; gap: 4px; }
+.preset-heading, .field > span { font-size: 11px; font-weight: 600; color: var(--text-sub); }
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px; }
+.dialog .preset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-glyph { flex: none; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.common-fields { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid #e1e4ea; }
+.button-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.dialog .swatch { width: 26px; height: 26px; padding: 0; border: none; border-radius: 2px; background: transparent; }
+.swatch-color { display: block; width: 100%; height: 100%; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.dialog .swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
+.segmented { display: flex; }
+.dialog .segmented button { border-radius: 0; }
+.dialog .segmented button:first-child { border-radius: 3px 0 0 3px; }
+.dialog .segmented button:last-child { border-radius: 0 3px 3px 0; margin-left: -1px; }
+.dialog .segmented button[aria-pressed='true'] { position: relative; background: #e3ecfb; border-color: var(--accent); color: var(--accent); }
+.hotkey { display: flex; flex-direction: column; gap: 4px; }
+.hotkey-row { display: flex; gap: 6px; }
+.hotkey-row input { flex: 1; cursor: pointer; }
+.field-error { font-size: 12px; color: var(--danger); }

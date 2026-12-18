@@ -65,3 +65,33 @@ export function formatAccelerator(acc: string): string {
     .map((p) => (p === 'Control' ? 'Ctrl' : p === 'Super' ? 'Win' : p))
     .join(' + ');
 }
+
+const MODIFIER_ALIASES: Record<string, string> = {
+  control: 'control',
+  ctrl: 'control',
+  commandorcontrol: 'control',
+  cmdorctrl: 'control',
+  alt: 'alt',
+  option: 'alt',
+  altgr: 'altgr',
+  shift: 'shift',
+  super: 'super',
+  meta: 'super',
+  win: 'super',
+  command: 'super',
+  cmd: 'super',
+};
+const MODIFIER_ORDER = ['control', 'alt', 'altgr', 'shift', 'super'];
+
+function canonicalAccelerator(acc: string): string {
+  const parts = acc.split('+').map((p) => p.trim().toLowerCase()).filter(Boolean);
+  const key = parts.pop() ?? '';
+  const mods = new Set(parts.map((p) => MODIFIER_ALIASES[p] ?? p));
+  const ordered = [...mods].sort((a, b) => MODIFIER_ORDER.indexOf(a) - MODIFIER_ORDER.indexOf(b));
+  return [...ordered, key].join('+');
+}
+
+/** 2 つのアクセラレータが同じキーの組み合わせか（大文字小文字・別名・修飾キーの順序を無視） */
+export function sameAccelerator(a: string, b: string): boolean {
+  return canonicalAccelerator(a) === canonicalAccelerator(b);
+}

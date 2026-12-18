@@ -142,3 +142,17 @@ export async function dropFile(page: Page, at: [number, number], fileName: strin
     [at[0], at[1], fileName] as const,
   );
 }
+
+/** 編集モードでグリッドをダブルクリックし、登録ダイアログを開く。extraTiles は同じパネルに置くほかのグリッド。 */
+export async function openDialog(
+  page: Page,
+  tile: Partial<Tile>,
+  opts: Partial<MockOptions> & { extraTiles?: Partial<Tile>[] } = {},
+): Promise<void> {
+  const { extraTiles = [], config, ...rest } = opts;
+  const id = tile.id ?? 't0';
+  await openPanel(page, { config: config ?? configWith([{ ...tile, id }, ...extraTiles]), ...rest });
+  await enterEdit(page);
+  await page.locator(`[data-tile-id="${id}"]`).dblclick();
+  await page.getByTestId('tile-dialog').waitFor();
+}
