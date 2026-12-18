@@ -1,0 +1,25 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { PanelApi, PanelEvent } from '../shared/api';
+import { IPC } from '../shared/ipc';
+
+const api: PanelApi = {
+  getState: () => ipcRenderer.invoke(IPC.getState),
+  saveConfig: (config) => ipcRenderer.invoke(IPC.saveConfig, config),
+  launch: (tileId) => ipcRenderer.invoke(IPC.launch, tileId),
+  hidePanel: () => ipcRenderer.send(IPC.hide),
+  setEditing: (editing) => ipcRenderer.send(IPC.setEditing, editing),
+  listInstalledApps: () => ipcRenderer.invoke(IPC.listApps),
+  getIcon: (target) => ipcRenderer.invoke(IPC.getIcon, target),
+  pickPath: (kind) => ipcRenderer.invoke(IPC.pickPath, kind),
+  getPathForFile: (file) => webUtils.getPathForFile(file),
+  exportConfig: () => ipcRenderer.invoke(IPC.exportConfig),
+  importConfig: () => ipcRenderer.invoke(IPC.importConfig),
+  suspendHotkeys: (suspend) => ipcRenderer.send(IPC.suspendHotkeys, suspend),
+  onEvent: (cb) => {
+    const listener = (_e: unknown, ev: PanelEvent) => cb(ev);
+    ipcRenderer.on(IPC.event, listener);
+    return () => ipcRenderer.removeListener(IPC.event, listener);
+  },
+};
+
+contextBridge.exposeInMainWorld('panelApi', api);

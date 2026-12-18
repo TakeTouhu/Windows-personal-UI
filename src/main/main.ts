@@ -1,0 +1,146 @@
+import { app, globalShortcut, Menu, Notification, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import type { AppState } from '../shared/api';
+import type { Config, HotkeyStatus } from '../shared/types';
+import { applyHotkeys, type HotkeyRegistrar } from './hotkeys';
+import { iconFor } from './icons';
+import { registerIpc } from './ipc';
+import { launch, type LaunchDeps } from './launcher';
+import { createPanelWindow, PanelController } from './panelWindow';
+import { ConfigStore } from './store';
+import { createTray } from './tray';
+import { focusExistingWindow } from './win/focusWindow';
+import { listInstalledApps } from './win/installedApps';
+
+// テストや持ち運び用に、設定の保存先を環境変数で差し替えられるようにする
+if (process.env.LAUNCHER_USER_DATA) app.setPath('userData', process.env.LAUNCHER_USER_DATA);
+
+const launchDeps: LaunchDeps = {
+  openPath: (p) => shell.openPath(p),
+  openExternal: (u) => shell.openExternal(u),
+  spawnDetached: (file, args) => {
+    const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
+  },
+  focusExisting: (exe) => focusExistingWindow(exe),
+};
+
+const registrar: HotkeyRegistrar = {
+  // 同じアプリ内で登録済みのキーは、別のグリッドには割り当てない
+  register: (acc, cb) => !globalShortcut.isRegistered(acc) && globalShortcut.register(acc, cb),
+  unregisterAll: () => globalShortcut.unregisterAll(),
+};
+
+let panel: PanelController | null = null;
+
+function notify(body: string): void {
+  if (Notification.isSupported()) new Notification({ title: 'マイパネル', body }).show();
+}
+
+function start(): void {
+  if (process.platform === 'win32') app.setAppUserModelId('com.mypanel.launcher');
+  Menu.setApplicationMenu(null);
+
+  const store = new ConfigStore(app.getPath('userData'));
+  const loaded = store.load();
+  let config: Config = loaded.config;
+  let hotkeyStatus: HotkeyStatus = { panel: true, failedTileIds: [] };
+
+  const win = createPanelWindow(config.settings.panelSize);
+  const controller = new PanelController(win, () => config.settings);
+  panel = controller;
+
+  const launchTile = async (id: string) => {
+    const tile = config.tiles.find((t) => t.id === id);
+    if (!tile?.target) return { ok: false as const, error: 'グリッドに何も登録されていません' };
+    return launch(tile.target, launchDeps);
+  };
+
+  const registerHotkeys = () =>
+    applyHotkeys(registrar, config, {
+      togglePanel: () => controller.toggle(),
+      launchTile: (id) => {
+        void launchTile(id).then((r) => {
+          if (!r.ok) notify(`起動できませんでした: ${r.error}`);
+        });
+      },
+    });
+
+  const applyLoginItem = () => {
+    if (process.platform === 'win32') {
+      app.setLoginItemSettings({ openAtLogin: config.settings.launchAtLogin, args: ['--hidden'] });
+    }
+  };
+
+  let appsPromise: ReturnType<typeof listInstalledApps> | null = null;
+
+  registerIpc({
+    win,
+    panel: controller,
+    getState: (): AppState => ({ config, notice: loaded.notice, hotkeyStatus }),
+    getConfig: () => config,
+    applyConfig: (next) => {
+      config = next;
+      store.save(config);
+      controller.setSize(config.settings.panelSize);
+      applyLoginItem();
+      hotkeyStatus = registerHotkeys();
+      return hotkeyStatus;
+    },
+    launchTile,
+    listApps: () => {
+      appsPromise ??= listInstalledApps((lnk) => {
+        try {
+          return shell.readShortcutLink(lnk).target || null;
+        } catch {
+          return null;
+        }
+      }).catch(() => {
+        appsPromise = null;
+        return [];
+      });
+      return appsPromise;
+    },
+    iconFor,
+    suspendHotkeys: (suspend) => {
+      if (suspend) globalShortcut.unregisterAll();
+      else hotkeyStatus = registerHotkeys();
+    },
+  });
+
+  hotkeyStatus = registerHotkeys();
+
+  try {
+    createTray({
+      toggle: () => controller.toggle(),
+      show: () => controller.show(),
+      enterEdit: () => {
+        controller.show();
+        controller.send({ type: 'enter-edit' });
+      },
+      openSettings: () => {
+        controller.show();
+        controller.send({ type: 'open-settings' });
+      },
+      quit: () => app.quit(),
+    });
+  } catch {
+    // トレイが使えない環境でも、ホットキーでパネルは呼び出せる
+  }
+
+  void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (!process.argv.includes('--hidden')) win.once('ready-to-show', () => controller.show());
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => panel?.show());
+  app.on('window-all-closed', () => {
+    // トレイに常駐するので、ウィンドウが無くても終了しない
+  });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
+  void app.whenReady().then(start);
+}

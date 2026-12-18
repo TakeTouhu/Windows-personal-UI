@@ -1,5 +1,6 @@
 {
   "name": "mypanel",
+  "productName": "MyPanel",
   "version": "0.1.0",
   "description": "マイパネル - 自分専用ランチャーパネル",
   "private": true,
@@ -9,17 +10,21 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "node scripts/build.mjs",
-    "e2e": "npm run build && playwright test"
-  },
-  "devDependencies": {
-    "@playwright/test": "1.63.0",
-    "@types/node": "^26.6.12",
-    "esbuild": "^0.28.2",
-    "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "e2e": "npm run build && playwright test",
+    "prebuild": "node scripts/make-icon.mjs",
+    "start": "npm run build && electron .",
+    "test:electron": "npm run build && xvfb-run -a playwright test -c playwright.electron.config.ts"
   },
   "dependencies": {
     "koffi": "^2.16.4",
     "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }
