@@ -1,0 +1,109 @@
+import { canPlace } from './layout';
+import { findPreset } from './presets';
+import {
+  DEFAULT_SETTINGS,
+  PANEL_MAX,
+  PANEL_MIN,
+  TILE_COLORS,
+  type Config,
+  type Settings,
+  type Target,
+  type Tile,
+  type TileColor,
+  type Trigger,
+} from './types';
+import { isLaunchableUrl } from './url';
+
+export type ParseResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
+
+function sample(id: string, label: string, presetId: string, x: number, y: number, color: TileColor): Tile {
+  return { id, label, x, y, w: 18, h: 18, color, trigger: 'double', hotkey: null, target: { kind: 'system', presetId } };
+}
+
+export function defaultConfig(): Config {
+  return {
+    version: 1,
+    settings: { ...DEFAULT_SETTINGS },
+    tiles: [
+      sample('sample-1', '設定', 'settings-home', 2, 2, 'blue'),
+      sample('sample-2', 'エクスプローラー', 'explorer', 21, 2, 'amber'),
+      sample('sample-3', 'ダウンロード', 'downloads', 40, 2, 'green'),
+      sample('sample-4', '電卓', 'calc', 2, 21, 'slate'),
+      sample('sample-5', 'タスクマネージャー', 'taskmgr', 21, 21, 'red'),
+    ],
+  };
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+function parseSettings(raw: unknown): Settings {
+  const s = isObj(raw) ? raw : {};
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  if (nonEmpty(s.panelHotkey)) out.panelHotkey = s.panelHotkey;
+  if (typeof s.panelSize === 'number' && Number.isFinite(s.panelSize)) {
+    out.panelSize = Math.min(Math.max(Math.round(s.panelSize), PANEL_MIN), PANEL_MAX);
+  }
+  if (typeof s.hideOnBlur === 'boolean') out.hideOnBlur = s.hideOnBlur;
+  if (typeof s.hideAfterLaunch === 'boolean') out.hideAfterLaunch = s.hideAfterLaunch;
+  if (typeof s.launchAtLogin === 'boolean') out.launchAtLogin = s.launchAtLogin;
+  return out;
+}
+
+function parseTarget(raw: unknown): Target | null {
+  if (!isObj(raw)) return null;
+  switch (raw.kind) {
+    case 'app': {
+      if (!nonEmpty(raw.appId) || !nonEmpty(raw.name)) return null;
+      const t: Target = { kind: 'app', appId: raw.appId, name: raw.name };
+      if (nonEmpty(raw.lnkPath)) t.lnkPath = raw.lnkPath;
+      if (nonEmpty(raw.exePath)) t.exePath = raw.exePath;
+      return t;
+    }
+    case 'system':
+      return nonEmpty(raw.presetId) && findPreset(raw.presetId) ? { kind: 'system', presetId: raw.presetId } : null;
+    case 'path': {
+      if (!nonEmpty(raw.path)) return null;
+      const t: Target = { kind: 'path', path: raw.path };
+      if (nonEmpty(raw.args)) t.args = raw.args;
+      return t;
+    }
+    case 'url':
+      return typeof raw.url === 'string' && isLaunchableUrl(raw.url) ? { kind: 'url', url: raw.url } : null;
+    default:
+      return null;
+  }
+}
+
+/** 構造が壊れているグリッドは null（捨てる）。色などの軽い不備は既定値で直す。 */
+function parseTile(raw: unknown, kept: Tile[]): Tile | null {
+  if (!isObj(raw)) return null;
+  const { id, x, y, w, h } = raw;
+  if (!nonEmpty(id) || kept.some((t) => t.id === id)) return null;
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number') return null;
+  const rect = { x, y, w, h };
+  if (!canPlace(rect, kept)) return null;
+  return {
+    id,
+    ...rect,
+    label: typeof raw.label === 'string' ? raw.label : '',
+    color: (TILE_COLORS as readonly unknown[]).includes(raw.color) ? (raw.color as TileColor) : 'slate',
+    trigger: raw.trigger === 'single' || raw.trigger === 'double' ? (raw.trigger as Trigger) : 'double',
+    hotkey: nonEmpty(raw.hotkey) ? raw.hotkey : null,
+    target: parseTarget(raw.target),
+  };
+}
+
+export function parseConfig(raw: unknown): ParseResult {
+  if (!isObj(raw)) return { ok: false, error: '設定の形式が正しくありません' };
+  if (raw.version !== 1) return { ok: false, error: `対応していないバージョンです（${String(raw.version)}）` };
+  const tiles: Tile[] = [];
+  let dropped = 0;
+  for (const t of Array.isArray(raw.tiles) ? raw.tiles : []) {
+    const tile = parseTile(t, tiles);
+    if (tile) tiles.push(tile);
+    else dropped++;
+  }
+  return { ok: true, config: { version: 1, settings: parseSettings(raw.settings), tiles }, dropped };
+}
