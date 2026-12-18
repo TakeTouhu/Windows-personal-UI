@@ -1,0 +1,104 @@
+import type { Page } from '@playwright/test';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { ImportResult, PanelApi, PanelEvent } from '../../src/shared/api';
+import { DEFAULT_SETTINGS, type Config, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
+
+export interface MockOptions {
+  config: Config;
+  notice?: string | null;
+  hotkeyStatus?: HotkeyStatus;
+  launchResult?: LaunchResult;
+  saveStatus?: HotkeyStatus;
+  apps?: InstalledApp[];
+  pickPath?: string | null;
+  importResult?: ImportResult | null;
+}
+
+/** 本体 API のモックを入れてからパネル画面を開く。呼び出しは window.__calls に記録される。 */
+export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
+  await page.addInitScript((o: MockOptions) => {
+    const w = window as unknown as Record<string, unknown>;
+    const calls: unknown[][] = [];
+    const listeners = new Set<(e: unknown) => void>();
+    const rec = (name: string, args: unknown[]) => calls.push([name, ...args]);
+    const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+    const ok = { panel: true, failedTileIds: [] };
+    w.__calls = calls;
+    w.__emit = (e: unknown) => listeners.forEach((l) => l(e));
+    w.panelApi = {
+      getState: async () => {
+        rec('getState', []);
+        return { config: clone(o.config), notice: o.notice ?? null, hotkeyStatus: o.hotkeyStatus ?? ok };
+      },
+      saveConfig: async (c: unknown) => {
+        rec('saveConfig', [clone(c)]);
+        return o.saveStatus ?? ok;
+      },
+      launch: async (id: string) => {
+        rec('launch', [id]);
+        return o.launchResult ?? { ok: true, focused: false };
+      },
+      hidePanel: () => rec('hidePanel', []),
+      setEditing: (b: boolean) => rec('setEditing', [b]),
+      listInstalledApps: async () => {
+        rec('listInstalledApps', []);
+        return o.apps ?? [];
+      },
+      getIcon: async (t: unknown) => {
+        rec('getIcon', [t]);
+        return null;
+      },
+      pickPath: async (k: string) => {
+        rec('pickPath', [k]);
+        return o.pickPath ?? null;
+      },
+      getPathForFile: (f: File) => 'C:\\dropped\\' + f.name,
+      exportConfig: async () => {
+        rec('exportConfig', []);
+        return true;
+      },
+      importConfig: async () => {
+        rec('importConfig', []);
+        return o.importResult === undefined ? null : o.importResult;
+      },
+      suspendHotkeys: (b: boolean) => rec('suspendHotkeys', [b]),
+      onEvent: (cb: (e: unknown) => void) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+    };
+  }, opts);
+  await page.goto(pathToFileURL(path.resolve('dist/renderer/index.html')).href);
+}
+
+export async function calls(page: Page, name: keyof PanelApi): Promise<unknown[][]> {
+  return page.evaluate(
+    (n) => ((window as unknown as { __calls: unknown[][] }).__calls).filter((c) => c[0] === n).map((c) => c.slice(1)),
+    name,
+  );
+}
+
+export async function emit(page: Page, e: PanelEvent): Promise<void> {
+  await page.evaluate((ev) => (window as unknown as { __emit: (e: unknown) => void }).__emit(ev), e);
+}
+
+export function configWith(tiles: Partial<Tile>[], settings: Partial<Settings> = {}): Config {
+  return {
+    version: 1,
+    settings: { ...DEFAULT_SETTINGS, ...settings },
+    tiles: tiles.map((t, i) => ({
+      id: `t${i}`,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      label: 'テスト',
+      color: 'slate',
+      trigger: 'double',
+      hotkey: null,
+      target: { kind: 'system', presetId: 'calc' },
+      ...t,
+    })),
+  };
+}

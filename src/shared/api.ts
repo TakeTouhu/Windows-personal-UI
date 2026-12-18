@@ -1,0 +1,28 @@
+import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from './types';
+
+export type ImportResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
+
+export type PanelEvent = { type: 'shown' } | { type: 'enter-edit' } | { type: 'open-settings' };
+
+export interface AppState {
+  config: Config;
+  notice: string | null;
+  hotkeyStatus: HotkeyStatus;
+}
+
+/** preload が window.panelApi として公開する API。画面はこれ以外で本体に触れない。 */
+export interface PanelApi {
+  getState(): Promise<AppState>;
+  saveConfig(config: Config): Promise<HotkeyStatus>;
+  launch(tileId: string): Promise<LaunchResult>;
+  hidePanel(): void;
+  setEditing(editing: boolean): void;
+  listInstalledApps(): Promise<InstalledApp[]>;
+  getIcon(target: Target): Promise<string | null>;
+  pickPath(kind: 'file' | 'folder'): Promise<string | null>;
+  getPathForFile(file: File): string;
+  exportConfig(): Promise<boolean>;
+  importConfig(): Promise<ImportResult | null>;
+  suspendHotkeys(suspend: boolean): void;
+  onEvent(cb: (e: PanelEvent) => void): () => void;
+}
