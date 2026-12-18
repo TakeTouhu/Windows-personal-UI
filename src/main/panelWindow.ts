@@ -56,7 +56,9 @@ export class PanelController {
   }
 
   hide(): void {
-    if (this.win.isVisible()) this.win.hide();
+    if (!this.win.isVisible()) return;
+    this.win.hide();
+    this.send({ type: 'hidden' });
   }
 
   toggle(): void {

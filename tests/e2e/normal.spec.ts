@@ -78,3 +78,19 @@ test('grid tiles have almost square corners and thin gaps', async ({ page }) => 
   expect(style.radius).toBeLessThanOrEqual(3);
   expect(style.inset).toBeLessThanOrEqual(2);
 });
+
+test('messages wait while the panel is hidden and count down once it is shown', async ({ page }) => {
+  await page.clock.install();
+  await openPanel(page, { config: configWith([]), notice: '起動時のお知らせ', visible: false });
+  await page.clock.runFor(10_000);
+  await expect(page.getByTestId('toast')).toHaveText('起動時のお知らせ');
+  await emit(page, { type: 'shown' });
+  await page.clock.runFor(3_000);
+  await expect(page.getByTestId('toast')).toHaveText('起動時のお知らせ');
+  await emit(page, { type: 'hidden' });
+  await page.clock.runFor(10_000);
+  await expect(page.getByTestId('toast')).toHaveText('起動時のお知らせ');
+  await emit(page, { type: 'shown' });
+  await page.clock.runFor(4_500);
+  await expect(page.getByTestId('toast')).toHaveCount(0);
+});

@@ -13,6 +13,8 @@ export interface MockOptions {
   apps?: InstalledApp[];
   pickPath?: string | null;
   importResult?: ImportResult | null;
+  /** パネルが表示中か（既定 true） */
+  visible?: boolean;
   /** 'error' なら書き出しが失敗する（本体側の例外） */
   exportResult?: boolean | 'error';
 }
@@ -31,7 +33,7 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
     w.panelApi = {
       getState: async () => {
         rec('getState', []);
-        return { config: clone(o.config), notice: o.notice ?? null, hotkeyStatus: o.hotkeyStatus ?? ok };
+        return { config: clone(o.config), notice: o.notice ?? null, hotkeyStatus: o.hotkeyStatus ?? ok, visible: o.visible ?? true };
       },
       saveConfig: async (c: unknown) => {
         rec('saveConfig', [clone(c)]);

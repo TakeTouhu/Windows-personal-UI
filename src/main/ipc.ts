@@ -4,7 +4,7 @@ import { parseConfig } from '../shared/config';
 import { IPC } from '../shared/ipc';
 import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from '../shared/types';
 import type { PanelController } from './panelWindow';
-import { readConfigFile, writeConfigFile } from './store';
+import { writeConfigFile } from './store';
 
 export interface IpcContext {
   win: BrowserWindow;
@@ -16,6 +16,8 @@ export interface IpcContext {
   listApps(): Promise<InstalledApp[]>;
   iconFor(target: Target): Promise<string | null>;
   suspendHotkeys(suspend: boolean): void;
+  /** 読み込むファイルを確かめ、置き換える前の設定の写しを残す */
+  prepareImport(file: string): ImportResult;
 }
 
 const JSON_FILTER = [{ name: '設定ファイル (JSON)', extensions: ['json'] }];
@@ -55,7 +57,7 @@ export function registerIpc(ctx: IpcContext): void {
     ctx.panel.withDialog(async (): Promise<ImportResult | null> => {
       const r = await dialog.showOpenDialog(ctx.win, { properties: ['openFile'], filters: JSON_FILTER });
       if (r.canceled || !r.filePaths[0]) return null;
-      return readConfigFile(r.filePaths[0]);
+      return ctx.prepareImport(r.filePaths[0]);
     }),
   );
 }

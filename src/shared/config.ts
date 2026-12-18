@@ -1,3 +1,4 @@
+import { normalizeAccelerator } from './accelerator';
 import { canPlace } from './layout';
 import { findPreset } from './presets';
 import {
@@ -14,7 +15,23 @@ import {
 } from './types';
 import { isLaunchableUrl } from './url';
 
-export type ParseResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
+/**
+ * dropped: 捨てたグリッドの数。repaired: 使えない値を消した数（ホットキー・登録先など、ユーザーの入力が失われたもの）。
+ */
+export type ParseResult = { ok: true; config: Config; dropped: number; repaired: number } | { ok: false; error: string };
+
+/** 直した数を数える入れ物 */
+interface Repairs {
+  n: number;
+}
+
+/** 文字列のホットキーを確かめる。使えなければ null にして数える。 */
+function parseHotkey(v: unknown, rep: Repairs): string | null {
+  if (!nonEmpty(v)) return null;
+  const acc = normalizeAccelerator(v);
+  if (!acc) rep.n++;
+  return acc;
+}
 
 function sample(id: string, label: string, presetId: string, x: number, y: number, color: TileColor): Tile {
   return { id, label, x, y, w: 18, h: 18, color, trigger: 'double', hotkey: null, target: { kind: 'system', presetId } };
@@ -35,13 +52,13 @@ export function defaultConfig(): Config {
 }
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-function parseSettings(raw: unknown): Settings {
+function parseSettings(raw: unknown, rep: Repairs): Settings {
   const s = isObj(raw) ? raw : {};
   const out: Settings = { ...DEFAULT_SETTINGS };
-  if (nonEmpty(s.panelHotkey)) out.panelHotkey = s.panelHotkey;
+  out.panelHotkey = parseHotkey(s.panelHotkey, rep) ?? DEFAULT_SETTINGS.panelHotkey;
   if (typeof s.panelSize === 'number' && Number.isFinite(s.panelSize)) {
     out.panelSize = Math.min(Math.max(Math.round(s.panelSize), PANEL_MIN), PANEL_MAX);
   }
@@ -77,21 +94,23 @@ function parseTarget(raw: unknown): Target | null {
 }
 
 /** 構造が壊れているグリッドは null（捨てる）。色などの軽い不備は既定値で直す。 */
-function parseTile(raw: unknown, kept: Tile[]): Tile | null {
+function parseTile(raw: unknown, kept: Tile[], rep: Repairs): Tile | null {
   if (!isObj(raw)) return null;
   const { id, x, y, w, h } = raw;
   if (!nonEmpty(id) || kept.some((t) => t.id === id)) return null;
   if (typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number') return null;
   const rect = { x, y, w, h };
   if (!canPlace(rect, kept)) return null;
+  const target = parseTarget(raw.target);
+  if (raw.target != null && !target) rep.n++;
   return {
     id,
     ...rect,
     label: typeof raw.label === 'string' ? raw.label : '',
     color: (TILE_COLORS as readonly unknown[]).includes(raw.color) ? (raw.color as TileColor) : 'slate',
     trigger: raw.trigger === 'single' || raw.trigger === 'double' ? (raw.trigger as Trigger) : 'double',
-    hotkey: nonEmpty(raw.hotkey) ? raw.hotkey : null,
-    target: parseTarget(raw.target),
+    hotkey: parseHotkey(raw.hotkey, rep),
+    target,
   };
 }
 
@@ -99,11 +118,13 @@ export function parseConfig(raw: unknown): ParseResult {
   if (!isObj(raw)) return { ok: false, error: '設定の形式が正しくありません' };
   if (raw.version !== 1) return { ok: false, error: `対応していないバージョンです（${String(raw.version)}）` };
   const tiles: Tile[] = [];
+  const rep: Repairs = { n: 0 };
   let dropped = 0;
   for (const t of Array.isArray(raw.tiles) ? raw.tiles : []) {
-    const tile = parseTile(t, tiles);
+    const tile = parseTile(t, tiles, rep);
     if (tile) tiles.push(tile);
     else dropped++;
   }
-  return { ok: true, config: { version: 1, settings: parseSettings(raw.settings), tiles }, dropped };
+  const settings = parseSettings(raw.settings, rep);
+  return { ok: true, config: { version: 1, settings, tiles }, dropped, repaired: rep.n };
 }

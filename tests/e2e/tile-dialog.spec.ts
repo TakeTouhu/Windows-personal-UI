@@ -168,3 +168,13 @@ test('cancel and Esc discard changes', async ({ page }) => {
   await expect(page.getByTestId('tile-dialog')).toBeHidden();
   expect(await lastSavedOrNull(page)).toBeNull();
 });
+
+test('Esc that cancels a Japanese IME conversion does not close the dialog', async ({ page }) => {
+  await openDialog(page, { id: 'a' });
+  await page.getByTestId('color-teal').click();
+  await page.getByTestId('label-input').focus();
+  await page.getByTestId('label-input').dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await expect(page.getByTestId('tile-dialog')).toBeVisible();
+  await page.getByTestId('dialog-save').click();
+  expect((await lastSaved(page)).tiles[0].color).toBe('teal');
+});

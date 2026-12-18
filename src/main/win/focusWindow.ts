@@ -7,6 +7,9 @@
 type Fn = (...args: unknown[]) => unknown;
 
 interface Win32 {
+  /** ポインタ（HWND）のアドレス。同じウィンドウかどうかの比較に使う */
+  address: (h: unknown) => bigint;
+  GetForegroundWindow: Fn;
   EnumWindows: Fn;
   GetWindowThreadProcessId: Fn;
   IsWindowVisible: Fn;
@@ -41,6 +44,8 @@ function load(): Win32 | null {
     koffi.pointer('HANDLE', koffi.opaque());
     const EnumWindowsProc = koffi.proto('int __stdcall EnumWindowsProc(HWND hwnd, intptr_t lParam)');
     api = {
+      address: (h: unknown) => koffi.address(h),
+      GetForegroundWindow: user32.func('HWND __stdcall GetForegroundWindow()'),
       EnumWindows: user32.func('__stdcall', 'EnumWindows', 'int', [koffi.pointer(EnumWindowsProc), 'intptr_t']),
       GetWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(HWND hwnd, _Out_ uint32_t *pid)'),
       IsWindowVisible: user32.func('int __stdcall IsWindowVisible(HWND hwnd)'),
@@ -59,6 +64,20 @@ function load(): Win32 | null {
     api = null;
   }
   return api;
+}
+
+/** 前面化に使う関数（テストで差し替えられるよう分けている） */
+export type FocusApi = Pick<Win32, 'address' | 'GetForegroundWindow' | 'IsIconic' | 'ShowWindow' | 'keybd_event' | 'SetForegroundWindow'>;
+
+/** ウィンドウを手前に出す。すでに手前にあるときは何もしない（Alt の送信でメニューバーが開くのを避ける）。 */
+export function bringToFront(w: FocusApi, hwnd: unknown): void {
+  if (w.IsIconic(hwnd)) w.ShowWindow(hwnd, SW_RESTORE);
+  const fg = w.GetForegroundWindow();
+  if (fg && w.address(fg) === w.address(hwnd)) return;
+  // 別プロセスへの前面化制限を避けるため、Alt キーの押下・解放を送ってから前面化する
+  w.keybd_event(VK_MENU, 0, 0, 0);
+  w.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+  w.SetForegroundWindow(hwnd);
 }
 
 function imagePath(w: Win32, pid: number, cache: Map<number, string | null>): string | null {
@@ -95,11 +114,7 @@ export function focusExistingWindow(exePath: string): boolean {
       return 1;
     }, 0);
     if (!found) return false;
-    if (w.IsIconic(found)) w.ShowWindow(found, SW_RESTORE);
-    // 別プロセスへの前面化制限を避けるため、Alt キーの押下・解放を送ってから前面化する
-    w.keybd_event(VK_MENU, 0, 0, 0);
-    w.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
-    w.SetForegroundWindow(found);
+    bringToFront(w, found);
     return true;
   } catch {
     return false;

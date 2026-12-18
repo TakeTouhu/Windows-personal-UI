@@ -62,3 +62,17 @@ test('the panel window never navigates away (e.g. a dropped file)', async () => 
   expect(await win.evaluate(() => document.querySelectorAll('[data-testid=tile]').length)).toBe(5);
   await app.close();
 });
+
+test('a startup notice from a --hidden start waits until the panel is first shown', async () => {
+  fs.writeFileSync(path.join(dir, 'config.json'), '{ broken');
+  const app = await launchApp(['--hidden']);
+  const win = await app.firstWindow();
+  await expect(win.getByTestId('tile')).toHaveCount(5);
+  await win.waitForTimeout(4500);
+  // 2 つ目の起動（スタートメニューから再度開く）と同じ経路でパネルを出す
+  await app.evaluate(({ app }) => {
+    app.emit('second-instance', {}, [], '');
+  });
+  await expect(win.getByTestId('toast')).toContainText('設定ファイルを読み込めなかったため');
+  await app.close();
+});

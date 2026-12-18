@@ -1,17 +1,19 @@
-import { app, globalShortcut, Menu, Notification, shell } from 'electron';
-import { spawn } from 'node:child_process';
+import { app, dialog, globalShortcut, Menu, Notification, shell } from 'electron';
 import path from 'node:path';
 import type { AppState } from '../shared/api';
 import type { Config, HotkeyStatus } from '../shared/types';
 import { applyHotkeys, type HotkeyRegistrar } from './hotkeys';
 import { iconFor } from './icons';
 import { registerIpc } from './ipc';
-import { launch, type LaunchDeps } from './launcher';
+import { launch, splitArgs, type LaunchDeps } from './launcher';
+import { loginItemPath } from './loginItem';
 import { createPanelWindow, PanelController } from './panelWindow';
 import { ConfigStore } from './store';
+import { spawnDetached } from './spawnDetached';
 import { createTray } from './tray';
 import { focusExistingWindow } from './win/focusWindow';
 import { listInstalledApps } from './win/installedApps';
+import { shellExecute } from './win/shellExecute';
 
 // テストや持ち運び用に、設定の保存先を環境変数で差し替えられるようにする
 if (process.env.LAUNCHER_USER_DATA) app.setPath('userData', process.env.LAUNCHER_USER_DATA);
@@ -19,11 +21,9 @@ if (process.env.LAUNCHER_USER_DATA) app.setPath('userData', process.env.LAUNCHER
 const launchDeps: LaunchDeps = {
   openPath: (p) => shell.openPath(p),
   openExternal: (u) => shell.openExternal(u),
-  spawnDetached: (file, args) => {
-    const child = spawn(file, args, { detached: true, stdio: 'ignore' });
-    child.on('error', () => {});
-    child.unref();
-  },
+  // Windows では Explorer と同じ ShellExecuteW。開発用の Linux などでは spawn で代用する
+  shellExecute:
+    process.platform === 'win32' ? shellExecute : (file, params, cwd) => spawnDetached(file, params ? splitArgs(params) : [], cwd),
   focusExisting: (exe) => focusExistingWindow(exe),
 };
 
@@ -70,7 +70,11 @@ function start(): void {
 
   const applyLoginItem = () => {
     if (process.platform === 'win32') {
-      app.setLoginItemSettings({ openAtLogin: config.settings.launchAtLogin, args: ['--hidden'] });
+      app.setLoginItemSettings({
+        openAtLogin: config.settings.launchAtLogin,
+        path: loginItemPath(process.env, process.execPath),
+        args: ['--hidden'],
+      });
     }
   };
 
@@ -79,7 +83,7 @@ function start(): void {
   registerIpc({
     win,
     panel: controller,
-    getState: (): AppState => ({ config, notice: loaded.notice, hotkeyStatus }),
+    getState: (): AppState => ({ config, notice: loaded.notice, hotkeyStatus, visible: win.isVisible() }),
     getConfig: () => config,
     applyConfig: (next) => {
       config = next;
@@ -104,6 +108,7 @@ function start(): void {
       return appsPromise;
     },
     iconFor,
+    prepareImport: (file) => store.prepareImport(file),
     suspendHotkeys: (suspend) => {
       if (suspend) globalShortcut.unregisterAll();
       else hotkeyStatus = registerHotkeys();
@@ -142,5 +147,12 @@ if (!app.requestSingleInstanceLock()) {
     // トレイに常駐するので、ウィンドウが無くても終了しない
   });
   app.on('will-quit', () => globalShortcut.unregisterAll());
-  void app.whenReady().then(start);
+  void app
+    .whenReady()
+    .then(start)
+    .catch((e: unknown) => {
+      // 窓もトレイもないまま残り、二重起動の防止で再起動もできなくなるのを避ける
+      dialog.showErrorBox('マイパネルを起動できませんでした', e instanceof Error ? e.message : String(e));
+      app.exit(1);
+    });
 }

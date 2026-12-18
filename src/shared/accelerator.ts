@@ -95,3 +95,39 @@ function canonicalAccelerator(acc: string): string {
 export function sameAccelerator(a: string, b: string): boolean {
   return canonicalAccelerator(a) === canonicalAccelerator(b);
 }
+
+const CANONICAL_MODIFIER: Record<string, string> = { control: 'Control', alt: 'Alt', shift: 'Shift', super: 'Super' };
+
+/** 記録欄が作れるキー名（小文字 → 表記） */
+const KEY_NAMES: Map<string, string> = (() => {
+  const m = new Map<string, string>();
+  const add = (k: string) => m.set(k.toLowerCase(), k);
+  for (let c = 65; c <= 90; c++) add(String.fromCharCode(c));
+  for (let d = 0; d <= 9; d++) {
+    add(String(d));
+    add(`num${d}`);
+  }
+  for (let f = 1; f <= 24; f++) add(`F${f}`);
+  for (const v of Object.values(NAMED)) add(v);
+  return m;
+})();
+
+/**
+ * 設定ファイルなどから来たアクセラレータを、記録欄と同じ規則で確かめて同じ表記にする。
+ * 記録欄で作れないもの（修飾キーなしの文字キー、Shift だけ、知らないキー名など）は null。
+ */
+export function normalizeAccelerator(acc: string): string | null {
+  const parts = acc.split('+').map((p) => p.trim()).filter(Boolean);
+  const last = parts.pop();
+  const key = last ? KEY_NAMES.get(last.toLowerCase()) : undefined;
+  if (!key) return null;
+  const mods = new Set<string>();
+  for (const p of parts) {
+    const m = MODIFIER_ALIASES[p.toLowerCase()];
+    if (!m || !CANONICAL_MODIFIER[m]) return null;
+    mods.add(m);
+  }
+  const isFunctionKey = /^F\d+$/.test(key);
+  if (!isFunctionKey && !mods.has('control') && !mods.has('alt') && !mods.has('super')) return null;
+  return [...MODIFIER_ORDER.filter((m) => mods.has(m)).map((m) => CANONICAL_MODIFIER[m]), key].join('+');
+}

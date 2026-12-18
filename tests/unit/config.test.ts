@@ -10,7 +10,7 @@ test('isLaunchableUrl', () => {
 
 test('default config round-trips with five sample tiles', () => {
   const r = parseConfig(JSON.parse(JSON.stringify(defaultConfig())));
-  expect(r).toEqual({ ok: true, config: defaultConfig(), dropped: 0 });
+  expect(r).toEqual({ ok: true, config: defaultConfig(), dropped: 0, repaired: 0 });
   expect(defaultConfig().tiles).toHaveLength(5);
 });
 
@@ -43,4 +43,37 @@ test('drops structurally invalid or overlapping tiles, repairs soft fields', () 
   expect(r.config.tiles.map((t) => t.id)).toEqual(['a', 'd']);
   expect(r.config.tiles[0].color).toBe('slate');
   expect(r.config.tiles[1].target).toBeNull();
+});
+
+test('hotkeys the recorder could not produce are removed and counted as repairs', () => {
+  const tile = (id: string, x: number, hotkey: string) => ({ id, x, y: 0, w: 10, h: 10, hotkey });
+  const r = parseConfig({
+    version: 1,
+    settings: { panelHotkey: 'A' },
+    tiles: [tile('a', 0, 'A'), tile('b', 10, 'shift+b'), tile('c', 20, 'ctrl+alt+k'), tile('d', 30, 'F5'), tile('e', 40, 'Control+Alt+NoSuchKey')],
+  });
+  expect(r.ok).toBe(true);
+  if (!r.ok) return;
+  expect(r.config.settings.panelHotkey).toBe('Control+Alt+Space');
+  expect(r.config.tiles.map((t) => t.hotkey)).toEqual([null, null, 'Control+Alt+K', 'F5', null]);
+  expect(r.repaired).toBe(4);
+  expect(r.dropped).toBe(0);
+});
+
+test('a target that cannot be used is removed and counted; an empty one is not a repair', () => {
+  const r = parseConfig({
+    version: 1,
+    tiles: [
+      { id: 'a', x: 0, y: 0, w: 10, h: 10, target: { kind: 'system', presetId: 'nope' } },
+      { id: 'b', x: 10, y: 0, w: 10, h: 10, target: null },
+      { id: 'c', x: 20, y: 0, w: 10, h: 10, target: { kind: 'url', url: 'javascript:alert(1)' } },
+    ],
+  });
+  expect(r.ok && r.repaired).toBe(2);
+  expect(r.ok && r.config.tiles.map((t) => t.target)).toEqual([null, null, null]);
+});
+
+test('a clean config needs no repairs', () => {
+  const r = parseConfig(defaultConfig());
+  expect(r.ok && r.repaired).toBe(0);
 });

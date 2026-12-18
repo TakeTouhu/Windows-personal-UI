@@ -45,6 +45,7 @@ export function App() {
   const [gesture, setGesture] = useState(false);
   const [match, setMatch] = useState<MatchStage>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [panelVisible, setPanelVisible] = useState(false);
 
   const toast = useCallback((...msgs: string[]) => setMessages((m) => [...m, ...msgs]), []);
 
@@ -74,12 +75,15 @@ export function App() {
   );
 
   useEffect(() => {
-    api.getState().then(({ config, notice, hotkeyStatus }) => {
+    api.getState().then(({ config, notice, hotkeyStatus, visible }) => {
       setConfig(config);
+      setPanelVisible(visible);
       const msgs = [...(notice ? [notice] : []), ...hotkeyFailures(config, hotkeyStatus)];
       if (msgs.length) toast(...msgs);
     });
     return api.onEvent((e) => {
+      if (e.type === 'shown') setPanelVisible(true);
+      if (e.type === 'hidden') setPanelVisible(false);
       if (e.type === 'enter-edit') changeMode('edit');
       if (e.type === 'open-settings') {
         setDialogTileId(null);
@@ -95,6 +99,8 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // 日本語入力の変換を取り消す Esc は、ダイアログやパネルを閉じる操作にしない
+      if (e.isComposing || e.keyCode === 229) return;
       const { mode, dialogTileId, match, settingsOpen } = live.current;
       if (dialogTileId) setDialogTileId(null);
       else if (settingsOpen) setSettingsOpen(false);
@@ -287,7 +293,7 @@ export function App() {
           onClose={() => setSettingsOpen(false)}
         />
       )}
-      <Toast messages={messages} onDone={() => setMessages([])} />
+      <Toast messages={messages} active={panelVisible} onDone={() => setMessages([])} />
     </div>
   );
 }

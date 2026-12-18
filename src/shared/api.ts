@@ -2,12 +2,14 @@ import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from '.
 
 export type ImportResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
 
-export type PanelEvent = { type: 'shown' } | { type: 'enter-edit' } | { type: 'open-settings' };
+export type PanelEvent = { type: 'shown' } | { type: 'hidden' } | { type: 'enter-edit' } | { type: 'open-settings' };
 
 export interface AppState {
   config: Config;
   notice: string | null;
   hotkeyStatus: HotkeyStatus;
+  /** 今パネルが表示されているか（隠れたまま起動したときは false） */
+  visible: boolean;
 }
 
 /** preload が window.panelApi として公開する API。画面はこれ以外で本体に触れない。 */
