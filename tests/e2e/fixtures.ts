@@ -13,6 +13,8 @@ export interface MockOptions {
   apps?: InstalledApp[];
   pickPath?: string | null;
   importResult?: ImportResult | null;
+  /** 'error' なら書き出しが失敗する（本体側の例外） */
+  exportResult?: boolean | 'error';
 }
 
 /** 本体 API のモックを入れてからパネル画面を開く。呼び出しは window.__calls に記録される。 */
@@ -56,7 +58,8 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
       getPathForFile: (f: File) => 'C:\\dropped\\' + f.name,
       exportConfig: async () => {
         rec('exportConfig', []);
-        return true;
+        if (o.exportResult === 'error') throw new Error('EACCES');
+        return o.exportResult ?? true;
       },
       importConfig: async () => {
         rec('importConfig', []);

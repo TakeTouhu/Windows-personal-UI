@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
-import type { Config, Point, Rect, Tile } from '../shared/types';
+import type { Config, HotkeyStatus, Point, Rect, Settings, Tile } from '../shared/types';
 import { api } from './api';
 import { labelFromPath, NEW_TILE_LABEL } from './labels';
 import { hotkeyFailMessage, launchFailMessage } from './messages';
 import { Panel, type Mode } from './Panel';
+import { SettingsDialog } from './SettingsDialog';
 import { TileDialog } from './TileDialog';
 import { Toast } from './Toast';
 import { Toolbar } from './Toolbar';
@@ -17,6 +18,17 @@ const MATCH_FAIL = {
   overlap: 'ほかのグリッドと重なるため、サイズを合わせられません',
   'out-of-bounds': 'パネルからはみ出すため、サイズを合わせられません',
 } as const;
+
+/** 登録できなかったホットキーの知らせ */
+function hotkeyFailures(config: Config, status: HotkeyStatus): string[] {
+  const msgs: string[] = [];
+  if (!status.panel) msgs.push(hotkeyFailMessage(config.settings.panelHotkey));
+  for (const id of status.failedTileIds) {
+    const hk = config.tiles.find((t) => t.id === id)?.hotkey;
+    if (hk) msgs.push(hotkeyFailMessage(hk));
+  }
+  return msgs;
+}
 
 function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -32,6 +44,7 @@ export function App() {
   const [dialogTileId, setDialogTileId] = useState<string | null>(null);
   const [gesture, setGesture] = useState(false);
   const [match, setMatch] = useState<MatchStage>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const toast = useCallback((...msgs: string[]) => setMessages((m) => [...m, ...msgs]), []);
 
@@ -63,29 +76,28 @@ export function App() {
   useEffect(() => {
     api.getState().then(({ config, notice, hotkeyStatus }) => {
       setConfig(config);
-      const msgs: string[] = [];
-      if (notice) msgs.push(notice);
-      if (!hotkeyStatus.panel) msgs.push(hotkeyFailMessage(config.settings.panelHotkey));
-      for (const id of hotkeyStatus.failedTileIds) {
-        const hk = config.tiles.find((t) => t.id === id)?.hotkey;
-        if (hk) msgs.push(hotkeyFailMessage(hk));
-      }
+      const msgs = [...(notice ? [notice] : []), ...hotkeyFailures(config, hotkeyStatus)];
       if (msgs.length) toast(...msgs);
     });
     return api.onEvent((e) => {
       if (e.type === 'enter-edit') changeMode('edit');
+      if (e.type === 'open-settings') {
+        setDialogTileId(null);
+        setSettingsOpen(true);
+      }
     });
   }, []);
 
   // キー操作は描画直後に来ることがあるので、常に最新の状態を見る
-  const live = useRef({ mode, dialogTileId, match });
-  live.current = { mode, dialogTileId, match };
+  const live = useRef({ mode, dialogTileId, match, settingsOpen });
+  live.current = { mode, dialogTileId, match, settingsOpen };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      const { mode, dialogTileId, match } = live.current;
+      const { mode, dialogTileId, match, settingsOpen } = live.current;
       if (dialogTileId) setDialogTileId(null);
+      else if (settingsOpen) setSettingsOpen(false);
       else if (match) setMatch(null);
       else if (mode === 'normal') api.hidePanel();
       else setSelectedId(null);
@@ -168,6 +180,38 @@ export function App() {
 
   const dialogTile = config.tiles.find((t) => t.id === dialogTileId) ?? null;
 
+  const changeSettings = async (patch: Partial<Settings>) => {
+    const status = await commit({ ...config, settings: { ...config.settings, ...patch } });
+    if (patch.panelHotkey && status && !status.panel) toast(hotkeyFailMessage(patch.panelHotkey));
+  };
+
+  const exportConfig = async () => {
+    try {
+      if (await api.exportConfig()) toast('書き出しました');
+    } catch {
+      toast('書き出せませんでした');
+    }
+  };
+
+  const importConfig = async () => {
+    let r;
+    try {
+      r = await api.importConfig();
+    } catch {
+      toast('読み込めませんでした');
+      return;
+    }
+    if (!r) return; // ファイルを選ばなかった
+    if (!r.ok) {
+      toast(`読み込めませんでした: ${r.error}`);
+      return;
+    }
+    setSelectedId(null);
+    setMatch(null);
+    const status = await commit(r.config);
+    toast(r.dropped ? `読み込みました（${r.dropped}件の不正なグリッドを除外）` : '読み込みました', ...(status ? hotkeyFailures(r.config, status) : []));
+  };
+
   const saveTile = async (next: Tile) => {
     setDialogTileId(null);
     const status = await commit({ ...config, tiles: config.tiles.map((t) => (t.id === next.id ? next : t)) });
@@ -201,7 +245,7 @@ export function App() {
           onDone={() => changeMode('normal')}
           onMatch={() => setMatch({ kind: 'pick-ref' })}
           onDelete={deleteSelected}
-          onSettings={() => {}}
+          onSettings={() => setSettingsOpen(true)}
         />
       )}
       {match?.kind === 'pick-ref' && (
@@ -232,6 +276,15 @@ export function App() {
           ]}
           onCancel={() => setDialogTileId(null)}
           onSave={saveTile}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsDialog
+          config={config}
+          onChange={(patch) => void changeSettings(patch)}
+          onExport={() => void exportConfig()}
+          onImport={() => void importConfig()}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
       <Toast messages={messages} onDone={() => setMessages([])} />

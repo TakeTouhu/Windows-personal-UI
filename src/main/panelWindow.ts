@@ -2,6 +2,7 @@ import { BrowserWindow, screen } from 'electron';
 import path from 'node:path';
 import type { PanelEvent } from '../shared/api';
 import { IPC } from '../shared/ipc';
+import { panelBounds, type Box } from './panelGeometry';
 import type { Settings } from '../shared/types';
 
 export function createPanelWindow(size: number): BrowserWindow {
@@ -47,12 +48,8 @@ export class PanelController {
   }
 
   show(): void {
-    const size = this.getSettings().panelSize;
     const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    this.setBounds(size, {
-      x: Math.round(workArea.x + (workArea.width - size) / 2),
-      y: Math.round(workArea.y + (workArea.height - size) / 2),
-    });
+    this.setBounds(panelBounds(this.getSettings().panelSize, workArea));
     this.win.show();
     this.win.focus();
     this.send({ type: 'shown' });
@@ -69,11 +66,9 @@ export class PanelController {
 
   setSize(px: number): void {
     const b = this.win.getBounds();
-    if (b.width === px && b.height === px) return;
-    this.setBounds(px, {
-      x: Math.round(b.x + (b.width - px) / 2),
-      y: Math.round(b.y + (b.height - px) / 2),
-    });
+    const next = panelBounds(px, screen.getDisplayMatching(b).workArea, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+    if (next.x === b.x && next.y === b.y && next.width === b.width && next.height === b.height) return;
+    this.setBounds(next);
   }
 
   setEditing(editing: boolean): void {
@@ -94,10 +89,10 @@ export class PanelController {
     if (!this.win.isDestroyed()) this.win.webContents.send(IPC.event, e);
   }
 
-  private setBounds(size: number, pos: { x: number; y: number }): void {
+  private setBounds(bounds: Box): void {
     // サイズ変更不可のウィンドウは OS によって setBounds が効かないため、一時的に許可する
     this.win.setResizable(true);
-    this.win.setBounds({ ...pos, width: size, height: size });
+    this.win.setBounds(bounds);
     this.win.setResizable(false);
   }
 }

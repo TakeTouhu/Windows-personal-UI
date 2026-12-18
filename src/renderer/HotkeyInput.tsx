@@ -15,10 +15,12 @@ interface Props {
   /** 重複とみなすアクセラレータ */
   taken: string[];
   testId?: string;
+  /** false なら消せない（パネル用ホットキーなど、必ず必要なもの） */
+  allowClear?: boolean;
 }
 
 /** ホットキーの記録欄。選んでいる間は本体のホットキーを止め、押したキーをそのまま記録する。 */
-export function HotkeyInput({ value, onChange, taken, testId }: Props) {
+export function HotkeyInput({ value, onChange, taken, testId, allowClear = true }: Props) {
   const suspended = useRef(false);
   const setSuspended = (s: boolean) => {
     if (suspended.current === s) return;
@@ -38,7 +40,7 @@ export function HotkeyInput({ value, onChange, taken, testId }: Props) {
       return;
     }
     if (plain && (e.key === 'Backspace' || e.key === 'Delete')) {
-      onChange(null);
+      if (allowClear) onChange(null);
       return;
     }
     const acc = acceleratorFromKeyEvent(e);
@@ -64,9 +66,11 @@ export function HotkeyInput({ value, onChange, taken, testId }: Props) {
           onFocus={() => setSuspended(true)}
           onBlur={() => setSuspended(false)}
         />
-        <button type="button" data-testid="hotkey-clear" title="ホットキーを消す" disabled={!value} onClick={() => onChange(null)}>
-          消す
-        </button>
+        {allowClear && (
+          <button type="button" data-testid="hotkey-clear" title="ホットキーを消す" disabled={!value} onClick={() => onChange(null)}>
+            消す
+          </button>
+        )}
       </div>
       {taken_ && (
         <div class="field-error" data-testid="hotkey-error" role="alert" ref={errorRef}>

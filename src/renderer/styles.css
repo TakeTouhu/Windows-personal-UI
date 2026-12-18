@@ -338,3 +338,11 @@ button { font: inherit; color: inherit; }
 .hotkey-row { display: flex; gap: 6px; }
 .hotkey-row input { flex: 1; cursor: pointer; }
 .field-error { font-size: 12px; color: var(--danger); }
+
+/* 設定ダイアログ */
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.size-row { display: flex; align-items: center; gap: 10px; }
+.size-row input[type='range'] { flex: 1; accent-color: var(--accent); }
+.size-value { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+.field-note { font-size: 11px; color: var(--text-sub); }
