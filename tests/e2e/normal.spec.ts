@@ -66,3 +66,15 @@ test('edit toggle and tray event enter edit mode', async ({ page }) => {
   await emit(page, { type: 'enter-edit' });
   await expect(page.getByTestId('toolbar')).toBeVisible();
 });
+
+test('grid tiles have almost square corners and thin gaps', async ({ page }) => {
+  await openPanel(page, { config: configWith([{ id: 'a' }]) });
+  const body = page.locator('[data-tile-id="a"] .tile-body');
+  const style = await body.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const tile = getComputedStyle(el.parentElement!);
+    return { radius: parseFloat(cs.borderTopLeftRadius), inset: parseFloat(tile.paddingLeft) };
+  });
+  expect(style.radius).toBeLessThanOrEqual(3);
+  expect(style.inset).toBeLessThanOrEqual(2);
+});
