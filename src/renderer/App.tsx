@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { Config, Rect, Tile } from '../shared/types';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
+import type { Config, Point, Rect, Tile } from '../shared/types';
 import { api } from './api';
 import { hotkeyFailMessage, launchFailMessage } from './messages';
 import { Panel, type Mode } from './Panel';
@@ -8,6 +9,21 @@ import { Toast } from './Toast';
 import { Toolbar } from './Toolbar';
 
 export const NEW_TILE_LABEL = '新しいグリッド';
+const DROP_TILE_SIZE = 6;
+
+type MatchStage = null | { kind: 'pick-ref' } | { kind: 'pick-mode'; refId: string };
+
+const MATCH_FAIL = {
+  overlap: 'ほかのグリッドと重なるため、サイズを合わせられません',
+  'out-of-bounds': 'パネルからはみ出すため、サイズを合わせられません',
+} as const;
+
+/** パスの最後の名前から拡張子を除いたもの（グリッドの表示名に使う） */
+export function labelFromPath(p: string): string {
+  const base = p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+  const stem = base.replace(/\.[^.]+$/, '');
+  return stem || base;
+}
 
 function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -22,6 +38,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialogTileId, setDialogTileId] = useState<string | null>(null);
   const [gesture, setGesture] = useState(false);
+  const [match, setMatch] = useState<MatchStage>(null);
 
   const toast = useCallback((...msgs: string[]) => setMessages((m) => [...m, ...msgs]), []);
 
@@ -30,7 +47,10 @@ export function App() {
       if (cur !== m) api.setEditing(m === 'edit');
       return m;
     });
-    if (m === 'normal') setSelectedId(null);
+    if (m === 'normal') {
+      setSelectedId(null);
+      setMatch(null);
+    }
   }, []);
 
   /** 状態を更新して保存する。保存結果（ホットキーの登録状況）を返す。 */
@@ -64,16 +84,33 @@ export function App() {
     });
   }, []);
 
+  // キー操作は描画直後に来ることがあるので、常に最新の状態を見る
+  const live = useRef({ mode, dialogTileId, match });
+  live.current = { mode, dialogTileId, match };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      const { mode, dialogTileId, match } = live.current;
       if (dialogTileId) setDialogTileId(null);
+      else if (match) setMatch(null);
       else if (mode === 'normal') api.hidePanel();
       else setSelectedId(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, dialogTileId]);
+  }, []);
+
+  useEffect(() => {
+    // パネル以外の場所にファイルを落としても、画面がそのファイルに移動しないようにする
+    const stop = (e: DragEvent) => e.preventDefault();
+    window.addEventListener('dragover', stop);
+    window.addEventListener('drop', stop);
+    return () => {
+      window.removeEventListener('dragover', stop);
+      window.removeEventListener('drop', stop);
+    };
+  }, []);
 
   if (!config) return <div class="panel" data-testid="panel" />;
 
@@ -95,6 +132,47 @@ export function App() {
     void commit({ ...config, tiles: config.tiles.map((t) => (t.id === id ? { ...t, ...rect } : t)) });
   };
 
+  const select = (id: string | null) => {
+    if (match?.kind === 'pick-ref') {
+      if (id && id !== selectedId) setMatch({ kind: 'pick-mode', refId: id });
+      return;
+    }
+    if (match) setMatch(null);
+    setSelectedId(id);
+  };
+
+  const applyMatch = (mode: MatchMode) => {
+    const target = config.tiles.find((t) => t.id === selectedId);
+    const ref = match?.kind === 'pick-mode' ? config.tiles.find((t) => t.id === match.refId) : undefined;
+    setMatch(null);
+    if (!target || !ref) return;
+    const r = matchSize(target, ref, mode, config.tiles);
+    if (r.ok) changeRect(target.id, r.rect);
+    else toast(MATCH_FAIL[r.reason]);
+  };
+
+  const deleteSelected = () => {
+    if (!selectedId) return;
+    void commit({ ...config, tiles: config.tiles.filter((t) => t.id !== selectedId) });
+    setSelectedId(null);
+  };
+
+  const dropFiles = (files: File[], at: Point) => {
+    let tiles = config.tiles;
+    for (const [i, file] of files.entries()) {
+      const path = api.getPathForFile(file);
+      if (!path) continue;
+      const rect = findFreeSpot(DROP_TILE_SIZE, DROP_TILE_SIZE, tiles, i === 0 ? at : undefined);
+      if (!rect) {
+        toast('空きがないためグリッドを追加できません');
+        break;
+      }
+      const tile: Tile = { id: newId(), ...rect, label: labelFromPath(path), color: 'slate', trigger: 'double', hotkey: null, target: { kind: 'path', path } };
+      tiles = [...tiles, tile];
+    }
+    if (tiles !== config.tiles) void commit({ ...config, tiles });
+  };
+
   const dialogTile = config.tiles.find((t) => t.id === dialogTileId) ?? null;
 
   return (
@@ -104,7 +182,7 @@ export function App() {
         mode={mode}
         selectedId={selectedId}
         onActivate={activate}
-        onSelect={setSelectedId}
+        onSelect={select}
         onCreate={createTile}
         onChangeRect={changeRect}
         onOpenDialog={(id) => {
@@ -112,13 +190,38 @@ export function App() {
           setDialogTileId(id);
         }}
         onGestureChange={setGesture}
+        onDropFiles={dropFiles}
       />
       {mode === 'normal' ? (
         <button type="button" class="edit-toggle" data-testid="edit-toggle" title="編集モード" onClick={() => changeMode('edit')}>
           ✎
         </button>
       ) : (
-        <Toolbar onDone={() => changeMode('normal')} />
+        <Toolbar
+          hasSelection={!!selectedId}
+          onDone={() => changeMode('normal')}
+          onMatch={() => setMatch({ kind: 'pick-ref' })}
+          onDelete={deleteSelected}
+          onSettings={() => {}}
+        />
+      )}
+      {match?.kind === 'pick-ref' && (
+        <div class="match-hint" data-testid="match-hint">
+          基準にするグリッドをクリック（Esc で取り消し）
+        </div>
+      )}
+      {match?.kind === 'pick-mode' && (
+        <div class="match-menu" role="menu" aria-label="サイズの合わせ方">
+          <button type="button" data-testid="match-mode-both" onClick={() => applyMatch('both')}>
+            幅と高さ
+          </button>
+          <button type="button" data-testid="match-mode-width" onClick={() => applyMatch('width')}>
+            幅だけ
+          </button>
+          <button type="button" data-testid="match-mode-height" onClick={() => applyMatch('height')}>
+            高さだけ
+          </button>
+        </div>
       )}
       {dialogTile && <TileDialog tile={dialogTile} onClose={() => setDialogTileId(null)} />}
       <Toast messages={messages} onDone={() => setMessages([])} />

@@ -5,7 +5,7 @@ import { IPC } from '../shared/ipc';
 import type { Settings } from '../shared/types';
 
 export function createPanelWindow(size: number): BrowserWindow {
-  return new BrowserWindow({
+  const win = new BrowserWindow({
     width: size,
     height: size,
     frame: false,
@@ -26,6 +26,10 @@ export function createPanelWindow(size: number): BrowserWindow {
       nodeIntegration: false,
     },
   });
+  // ファイルのドロップやリンクで、パネルの画面が別のページに切り替わらないようにする
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return win;
 }
 
 /** パネルの表示・非表示と、外クリックで隠す条件を管理する */

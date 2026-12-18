@@ -196,3 +196,39 @@ button { font: inherit; color: inherit; }
 .dialog button:disabled { opacity: 0.4; cursor: default; }
 .dialog button.primary { background: #2d5fa8; }
 .dialog button.primary:hover:not(:disabled) { background: #3a72c4; }
+
+.match-hint {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(255, 209, 102, 0.95);
+  color: #222;
+  font-size: 12px;
+  z-index: 20;
+  pointer-events: none;
+}
+.match-menu {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(10, 12, 16, 0.95);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  z-index: 25;
+}
+.match-menu button {
+  border: none;
+  border-radius: 6px;
+  padding: 5px 12px;
+  background: rgba(143, 184, 255, 0.2);
+  cursor: pointer;
+  font-size: 12px;
+}
+.match-menu button:hover { background: rgba(143, 184, 255, 0.4); }

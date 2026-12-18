@@ -24,6 +24,7 @@ interface Props {
   onChangeRect(id: string, rect: Rect): void;
   onOpenDialog(id: string): void;
   onGestureChange?(active: boolean): void;
+  onDropFiles(files: File[], at: Point): void;
 }
 
 export const pct = (v: number) => `${(v / GRID) * 100}%`;
@@ -70,7 +71,7 @@ export function Panel(props: Props) {
   };
 
   const unitPx = () => panelRef.current!.getBoundingClientRect().width / GRID;
-  const toUnits = (e: PointerEvent): Point => {
+  const toUnits = (e: { clientX: number; clientY: number }): Point => {
     const box = panelRef.current!.getBoundingClientRect();
     const u = box.width / GRID;
     return { x: (e.clientX - box.left) / u, y: (e.clientY - box.top) / u };
@@ -156,6 +157,15 @@ export function Panel(props: Props) {
       onPointerCancel={() => end(false)}
       onLostPointerCapture={() => {
         if (gestureRef.current) end(true);
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const files = [...(e.dataTransfer?.files ?? [])];
+        if (files.length === 0) return;
+        e.preventDefault();
+        props.onDropFiles(files, toUnits(e));
       }}
     >
       {tiles.map((t) => {

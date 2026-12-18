@@ -48,3 +48,17 @@ test('saving a new panel size resizes the window and persists', async () => {
   expect(JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).settings.panelSize).toBe(400);
   await app.close();
 });
+
+test('the panel window never navigates away (e.g. a dropped file)', async () => {
+  const app = await launchApp();
+  const win = await app.firstWindow();
+  await expect(win.getByTestId('tile')).toHaveCount(5);
+  await win.evaluate(() => {
+    location.href = 'file:///etc/hostname';
+  });
+  await win.waitForTimeout(800);
+  const url = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getURL());
+  expect(url).toMatch(/renderer\/index\.html$/);
+  expect(await win.evaluate(() => document.querySelectorAll('[data-testid=tile]').length)).toBe(5);
+  await app.close();
+});

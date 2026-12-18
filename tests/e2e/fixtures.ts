@@ -70,6 +70,8 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
     };
   }, opts);
   await page.goto(pathToFileURL(path.resolve('dist/renderer/index.html')).href);
+  // 設定の読み込みが終わり、パネルが操作できる状態になるまで待つ
+  await page.getByTestId('edit-toggle').waitFor();
 }
 
 export async function calls(page: Page, name: keyof PanelApi): Promise<unknown[][]> {
@@ -124,4 +126,19 @@ export async function lastSaved(page: Page): Promise<Config> {
   const c = await lastSavedOrNull(page);
   if (!c) throw new Error('saveConfig was never called');
   return c;
+}
+
+/** パネル上の指定位置にファイルをドロップする（DataTransfer に File を入れて drop を送る） */
+export async function dropFile(page: Page, at: [number, number], fileName: string): Promise<void> {
+  await page.evaluate(
+    ([x, y, name]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['x'], name, { type: 'text/plain' }));
+      const target = document.elementFromPoint(x, y)!;
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+      }
+    },
+    [at[0], at[1], fileName] as const,
+  );
 }
