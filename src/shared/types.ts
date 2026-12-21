@@ -1,5 +1,17 @@
-/** パネルの目盛り数（60×60）。座標と大きさはすべてこの単位の整数で持つ。 */
-export const GRID = 60;
+/** パネルの目盛り数（横 80 × 縦 60、4:3）。座標と大きさはすべてこの単位の整数で持つ。1 目盛りは正方形。 */
+export const GRID_W = 80;
+export const GRID_H = 60;
+/** すぐ選べるサイズ（目盛り）。1x1 は横 4 マス × 縦 3 マスの 1 マス分 */
+export type QuickSize = '1x1' | '2x1' | '2x2';
+export const QUICK_SIZES: Record<QuickSize, { w: number; h: number }> = {
+  '1x1': { w: 20, h: 20 },
+  '2x1': { w: 40, h: 20 },
+  '2x2': { w: 40, h: 40 },
+};
+/** ウィンドウの各部の高さ・余白（CSS px）。画面とウィンドウの大きさの計算で同じ値を使う */
+export const HEADER_H = 168;
+export const FOOTER_H = 40;
+export const GRID_PAD = 20;
 /** グリッドの最小の幅・高さ（目盛り） */
 export const MIN_TILE = 3;
 /** 吸着が効く距離（目盛り） */

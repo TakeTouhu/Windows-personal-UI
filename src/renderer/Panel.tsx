@@ -9,7 +9,7 @@ import {
   type Guide,
   type ResizeEdges,
 } from '../shared/layout';
-import { GRID, MIN_TILE, SNAP_UNITS, type Point, type Rect, type Tile } from '../shared/types';
+import { GRID_H, GRID_W, MIN_TILE, SNAP_UNITS, type Point, type Rect, type Tile } from '../shared/types';
 import { TileView } from './TileView';
 
 export type Mode = 'normal' | 'edit';
@@ -27,8 +27,9 @@ interface Props {
   onDropFiles(files: File[], at: Point): void;
 }
 
-export const pct = (v: number) => `${(v / GRID) * 100}%`;
-const rectStyle = (r: Rect) => ({ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) });
+export const pctX = (v: number) => `${(v / GRID_W) * 100}%`;
+export const pctY = (v: number) => `${(v / GRID_H) * 100}%`;
+const rectStyle = (r: Rect) => ({ left: pctX(r.x), top: pctY(r.y), width: pctX(r.w), height: pctY(r.h) });
 
 const HANDLES: Array<[string, ResizeEdges]> = [
   ['n', { top: true }],
@@ -70,10 +71,10 @@ export function Panel(props: Props) {
     setPreview(p);
   };
 
-  const unitPx = () => panelRef.current!.getBoundingClientRect().width / GRID;
+  const unitPx = () => panelRef.current!.getBoundingClientRect().width / GRID_W;
   const toUnits = (e: { clientX: number; clientY: number }): Point => {
     const box = panelRef.current!.getBoundingClientRect();
-    const u = box.width / GRID;
+    const u = box.width / GRID_W;
     return { x: (e.clientX - box.left) / u, y: (e.clientY - box.top) / u };
   };
 
@@ -204,7 +205,7 @@ export function Panel(props: Props) {
           key={i}
           class={`guide guide--${g.axis}`}
           data-testid="guide"
-          style={g.axis === 'x' ? { left: pct(g.pos) } : { top: pct(g.pos) }}
+          style={g.axis === 'x' ? { left: pctX(g.pos) } : { top: pctY(g.pos) }}
         />
       ))}
     </div>
