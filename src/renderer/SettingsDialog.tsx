@@ -31,7 +31,7 @@ export function SettingsDialog({ config, onChange, onExport, onImport, onClose }
   };
 
   const size = sizeDraft ?? settings.panelSize;
-  const checkbox = (key: 'hideOnBlur' | 'hideAfterLaunch' | 'launchAtLogin', testId: string, text: string) => (
+  const checkbox = (key: 'launchAtLogin', testId: string, text: string) => (
     <label class="check">
       <input type="checkbox" data-testid={testId} checked={settings[key]} onChange={(e) => onChange({ [key]: e.currentTarget.checked })} />
       {text}
@@ -72,8 +72,6 @@ export function SettingsDialog({ config, onChange, onExport, onImport, onClose }
           </div>
           <div class="field">
             <span>動作</span>
-            {checkbox('hideOnBlur', 'settings-hide-on-blur', 'パネルの外をクリックしたら隠す')}
-            {checkbox('hideAfterLaunch', 'settings-hide-after-launch', '起動したらパネルを隠す')}
             {checkbox('launchAtLogin', 'settings-login', 'Windows にサインインしたら自動で起動する')}
           </div>
           <div class="field">

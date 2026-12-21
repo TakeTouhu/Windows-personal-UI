@@ -20,17 +20,17 @@ test('rejects non-object and unsupported version', () => {
 });
 
 test('repairs settings field by field', () => {
-  const r = parseConfig({ version: 1, settings: { panelSize: 5000, hideOnBlur: 'yes', panelHotkey: 'Control+Alt+P' }, tiles: [] });
-  expect(r.ok && r.config.settings).toEqual({ ...DEFAULT_SETTINGS, panelSize: 1000, panelHotkey: 'Control+Alt+P' });
+  const r = parseConfig({ version: 1, settings: { panelSize: 5000, alwaysOnTop: 'yes', panelHotkey: 'Control+Alt+P' }, tiles: [] });
+  expect(r.ok && r.config.settings).toEqual({ ...DEFAULT_SETTINGS, panelSize: 1600, panelHotkey: 'Control+Alt+P' });
 });
 
 test('drops structurally invalid or overlapping tiles, repairs soft fields', () => {
-  const base = { label: 'x', color: 'slate', trigger: 'double', hotkey: null, target: null };
+  const base = { label: 'x', trigger: 'double', hotkey: null, target: null };
   const r = parseConfig({
     version: 1,
     settings: {},
     tiles: [
-      { ...base, id: 'a', x: 0, y: 0, w: 10, h: 10, color: 'pink' },
+      { ...base, id: 'a', x: 0, y: 0, w: 10, h: 10, trigger: 'triple' },
       { ...base, id: 'b', x: 5, y: 5, w: 10, h: 10 },
       { ...base, id: 'c', x: 0, y: 20, w: 1, h: 10 },
       { ...base, id: 'a', x: 30, y: 30, w: 5, h: 5 },
@@ -41,7 +41,7 @@ test('drops structurally invalid or overlapping tiles, repairs soft fields', () 
   if (!r.ok) return;
   expect(r.dropped).toBe(3);
   expect(r.config.tiles.map((t) => t.id)).toEqual(['a', 'd']);
-  expect(r.config.tiles[0].color).toBe('slate');
+  expect(r.config.tiles[0].trigger).toBe('double');
   expect(r.config.tiles[1].target).toBeNull();
 });
 
@@ -76,4 +76,52 @@ test('a target that cannot be used is removed and counted; an empty one is not a
 test('a clean config needs no repairs', () => {
   const r = parseConfig(defaultConfig());
   expect(r.ok && r.repaired).toBe(0);
+});
+
+const settingsOf = (partial: Record<string, unknown>) => {
+  const r = parseConfig({ version: 1, settings: partial, tiles: [] });
+  if (!r.ok) throw new Error(r.error);
+  return r.config.settings;
+};
+
+test('以前の版の設定はそのまま読め、廃止した項目は修理に数えない', () => {
+  const legacy = {
+    version: 1,
+    settings: { panelHotkey: 'Control+Alt+Space', panelSize: 600, hideOnBlur: true, hideAfterLaunch: false, launchAtLogin: true },
+    tiles: [{ id: 'a', x: 2, y: 2, w: 18, h: 18, label: '設定', color: 'blue', trigger: 'double', hotkey: null, target: { kind: 'system', presetId: 'settings-home' } }],
+  };
+  const r = parseConfig(legacy);
+  expect(r).toMatchObject({ ok: true, dropped: 0, repaired: 0 });
+  if (!r.ok) return;
+  expect(r.config.tiles[0]).toEqual({ id: 'a', x: 2, y: 2, w: 18, h: 18, label: '設定', trigger: 'double', hotkey: null, target: { kind: 'system', presetId: 'settings-home' } });
+  expect(r.config.settings).toEqual({ panelHotkey: 'Control+Alt+Space', panelSize: 720, alwaysOnTop: false, launchAtLogin: true, windowPosition: null });
+});
+
+test('右側（x が 60 以上）に置いたグリッドも有効', () => {
+  const r = parseConfig({ version: 1, settings: {}, tiles: [{ id: 'r', x: 60, y: 40, w: 20, h: 20, label: 'r', trigger: 'double', hotkey: null, target: null }] });
+  expect(r).toMatchObject({ ok: true, dropped: 0 });
+});
+
+test('windowPosition は有限の数 2 つのときだけ使う（負の座標は左のモニター）', () => {
+  expect(settingsOf({ windowPosition: { x: -1200, y: 40 } }).windowPosition).toEqual({ x: -1200, y: 40 });
+  expect(settingsOf({ windowPosition: { x: 'a', y: 1 } }).windowPosition).toBeNull();
+  expect(settingsOf({ windowPosition: { x: Infinity, y: 1 } }).windowPosition).toBeNull();
+  expect(settingsOf({ windowPosition: [1, 2] }).windowPosition).toBeNull();
+});
+
+test('alwaysOnTop は真偽値だけ、既定はオフ', () => {
+  expect(settingsOf({ alwaysOnTop: 'yes' }).alwaysOnTop).toBe(false);
+  expect(settingsOf({ alwaysOnTop: true }).alwaysOnTop).toBe(true);
+  expect(DEFAULT_SETTINGS.alwaysOnTop).toBe(false);
+});
+
+test('既定のパネル横幅は 960、範囲は 720〜1600', () => {
+  expect(DEFAULT_SETTINGS.panelSize).toBe(960);
+  expect(settingsOf({ panelSize: 100 }).panelSize).toBe(720);
+});
+
+test('最初のサンプルは 1x1 の 5 つ', () => {
+  expect(defaultConfig().tiles.map((t) => [t.x, t.y, t.w, t.h])).toEqual([
+    [0, 0, 20, 20], [20, 0, 20, 20], [40, 0, 20, 20], [0, 20, 20, 20], [20, 20, 20, 20],
+  ]);
 });

@@ -10,7 +10,7 @@ test('drag on empty space creates a tile and opens the dialog', async ({ page })
   expect(await page.getByTestId('tile').boundingBox()).toEqual({ x: 100, y: 100, width: 120, height: 100 });
   await expect(page.getByTestId('tile-dialog')).toBeVisible();
   const saved = (await calls(page, 'saveConfig')).at(-1)![0] as Config;
-  expect(saved.tiles[0]).toMatchObject({ x: 10, y: 10, w: 12, h: 10, label: '新しいグリッド', color: 'slate', trigger: 'double', hotkey: null, target: null });
+  expect(saved.tiles[0]).toMatchObject({ x: 10, y: 10, w: 12, h: 10, label: '新しいグリッド', trigger: 'double', hotkey: null, target: null });
 });
 
 test('click or tiny drag on empty space creates nothing', async ({ page }) => {

@@ -19,7 +19,7 @@ import {
 function t(p: Partial<Tile> & { id: string }): Tile {
   return {
     x: 0, y: 0, w: 10, h: 10,
-    label: 'x', color: 'slate', trigger: 'double', hotkey: null, target: null,
+    label: 'x', trigger: 'double', hotkey: null, target: null,
     ...p,
   };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PRESETS, type Preset } from '../shared/presets';
-import { TILE_COLORS, type InstalledApp, type Target, type Tile, type TileColor, type Trigger } from '../shared/types';
+import type { InstalledApp, Target, Tile, Trigger } from '../shared/types';
 import { isLaunchableUrl, normalizeUrlInput } from '../shared/url';
 import { api } from './api';
 import { HotkeyInput, isHotkeyTaken } from './HotkeyInput';
@@ -15,17 +15,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'path', label: 'ファイル・フォルダ' },
   { id: 'url', label: 'URL' },
 ];
-
-const COLOR_NAMES: Record<TileColor, string> = {
-  slate: 'グレー',
-  blue: '青',
-  teal: '青緑',
-  green: '緑',
-  amber: '黄',
-  orange: 'オレンジ',
-  red: 'ピンク',
-  purple: '紫',
-};
 
 const PRESET_GROUPS: [string, Preset[]][] = (() => {
   const groups = new Map<string, Preset[]>();
@@ -61,7 +50,6 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
   const t0 = tile.target;
   const [tab, setTab] = useState<Tab>(t0?.kind ?? 'system');
   const [label, setLabel] = useState(tile.label);
-  const [color, setColor] = useState<TileColor>(tile.color);
   const [trigger, setTrigger] = useState<Trigger>(tile.trigger);
   const [hotkey, setHotkey] = useState<string | null>(tile.hotkey);
 
@@ -119,7 +107,7 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
 
   const save = () => {
     if (!canSave) return;
-    onSave({ ...tile, label: label.trim(), color, trigger, hotkey, target });
+    onSave({ ...tile, label: label.trim(), trigger, hotkey, target });
   };
 
   const browse = async (kind: 'file' | 'folder') => {
@@ -299,25 +287,6 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
                 <span>表示名</span>
                 <input type="text" data-testid="label-input" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
               </label>
-              <div class="field">
-                <span>色</span>
-                <div class="swatches">
-                  {TILE_COLORS.map((c) => (
-                    <button
-                      type="button"
-                      key={c}
-                      class="swatch"
-                      data-testid={`color-${c}`}
-                      title={COLOR_NAMES[c]}
-                      aria-label={COLOR_NAMES[c]}
-                      aria-pressed={color === c}
-                      onClick={() => setColor(c)}
-                    >
-                      <span class={`swatch-color tile--${c}`} />
-                    </button>
-                  ))}
-                </div>
-              </div>
               <div class="field">
                 <span>呼び出し方</span>
                 <div class="segmented">

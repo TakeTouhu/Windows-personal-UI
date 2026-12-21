@@ -101,7 +101,6 @@ export function configWith(tiles: Partial<Tile>[], settings: Partial<Settings> =
       w: 10,
       h: 10,
       label: 'テスト',
-      color: 'slate',
       trigger: 'double',
       hotkey: null,
       target: { kind: 'system', presetId: 'calc' },

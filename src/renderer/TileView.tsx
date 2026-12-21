@@ -34,7 +34,7 @@ export function TileView({ tile }: { tile: Tile }) {
   const preset = tile.target?.kind === 'system' ? findPreset(tile.target.presetId) : undefined;
   const letter = (tile.label.trim() || '?').slice(0, 1);
   return (
-    <div class={`tile-body tile--${tile.color}${tile.target ? '' : ' tile--empty'}`}>
+    <div class={`tile-body${tile.target ? '' : ' tile--empty'}`}>
       <div class="tile-icon" aria-hidden="true">
         {preset ? <span class="tile-glyph">{preset.glyph}</span> : icon ? <img src={icon} alt="" /> : <span class="tile-letter">{letter}</span>}
       </div>

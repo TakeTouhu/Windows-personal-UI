@@ -6,7 +6,7 @@ import { applyHotkeys, type HotkeyRegistrar } from '../../src/main/hotkeys';
 function configWith(tiles: Array<Partial<Tile> & { id: string }>): Config {
   const c = defaultConfig();
   c.tiles = tiles.map((t, i) => ({
-    x: i * 10, y: 0, w: 10, h: 10, label: t.id, color: 'slate', trigger: 'double', hotkey: null, target: null, ...t,
+    x: i * 10, y: 0, w: 10, h: 10, label: t.id, trigger: 'double', hotkey: null, target: null, ...t,
   }));
   return c;
 }

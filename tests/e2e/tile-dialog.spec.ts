@@ -107,10 +107,9 @@ test('hotkey capture, conflict detection and suspension', async ({ page }) => {
   await expect(page.getByTestId('hotkey-error')).toBeHidden();
   await page.getByTestId('label-input').focus();
   await expect.poll(() => calls(page, 'suspendHotkeys')).toEqual([[true], [false]]);
-  await page.getByTestId('color-teal').click();
   await page.getByTestId('trigger-single').click();
   await page.getByTestId('dialog-save').click();
-  expect((await lastSaved(page)).tiles.find((t) => t.id === 'a')).toMatchObject({ hotkey: 'Control+Alt+J', color: 'teal', trigger: 'single' });
+  expect((await lastSaved(page)).tiles.find((t) => t.id === 'a')).toMatchObject({ hotkey: 'Control+Alt+J', trigger: 'single' });
 });
 
 test('a hand-written hotkey in another case still counts as taken', async ({ page }) => {
@@ -158,12 +157,12 @@ test('save reports a hotkey that could not be registered', async ({ page }) => {
 });
 
 test('cancel and Esc discard changes', async ({ page }) => {
-  await openDialog(page, { id: 'a', color: 'slate' });
-  await page.getByTestId('color-teal').click();
+  await openDialog(page, { id: 'a' });
+  await page.getByTestId('trigger-single').click();
   await page.getByTestId('dialog-cancel').click();
   await expect(page.getByTestId('tile-dialog')).toBeHidden();
   await page.locator('[data-tile-id="a"]').dblclick();
-  await page.getByTestId('color-red').click();
+  await page.getByTestId('trigger-single').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('tile-dialog')).toBeHidden();
   expect(await lastSavedOrNull(page)).toBeNull();
@@ -171,10 +170,10 @@ test('cancel and Esc discard changes', async ({ page }) => {
 
 test('Esc that cancels a Japanese IME conversion does not close the dialog', async ({ page }) => {
   await openDialog(page, { id: 'a' });
-  await page.getByTestId('color-teal').click();
+  await page.getByTestId('trigger-single').click();
   await page.getByTestId('label-input').focus();
   await page.getByTestId('label-input').dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
   await expect(page.getByTestId('tile-dialog')).toBeVisible();
   await page.getByTestId('dialog-save').click();
-  expect((await lastSaved(page)).tiles[0].color).toBe('teal');
+  expect((await lastSaved(page)).tiles[0].trigger).toBe('single');
 });

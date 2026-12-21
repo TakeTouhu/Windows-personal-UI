@@ -15,11 +15,11 @@ test('double trigger: single click does nothing, double click launches and hides
   expect(await calls(page, 'launch')).toEqual([]);
   await page.getByTestId('tile').dblclick();
   await expect.poll(() => calls(page, 'launch')).toEqual([['a']]);
-  await expect.poll(() => calls(page, 'hidePanel')).toHaveLength(1);
+  expect(await calls(page, 'hidePanel')).toEqual([]); // 起動してもパネルは出たまま
 });
 
-test('single trigger launches on click; hideAfterLaunch=false keeps panel', async ({ page }) => {
-  await openPanel(page, { config: configWith([{ id: 'a', trigger: 'single' }], { hideAfterLaunch: false }) });
+test('single trigger launches on click and keeps the panel', async ({ page }) => {
+  await openPanel(page, { config: configWith([{ id: 'a', trigger: 'single' }]) });
   await page.getByTestId('tile').click();
   await expect.poll(() => calls(page, 'launch')).toEqual([['a']]);
   expect(await calls(page, 'hidePanel')).toEqual([]);

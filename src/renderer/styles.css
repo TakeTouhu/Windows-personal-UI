@@ -76,14 +76,14 @@ button { font: inherit; color: inherit; }
 }
 .tile--empty { background: #f1f2f5 !important; border: 1px dashed #c3c8d1; color: var(--text-sub); }
 
-.tile--slate { background: #e3e6eb; }
-.tile--blue { background: #bcdcfc; }
-.tile--teal { background: #a8dcdc; }
-.tile--green { background: #c6e8c4; }
-.tile--amber { background: #fbf3c9; }
-.tile--orange { background: #f8dfc4; }
-.tile--red { background: #fcc4dc; }
-.tile--purple { background: #ccb4dc; }
+
+
+
+
+
+
+
+
 
 /* 通常モードの編集ボタン */
 .edit-toggle {

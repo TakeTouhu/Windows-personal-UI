@@ -42,9 +42,6 @@ export class PanelController {
     private readonly win: BrowserWindow,
     private readonly getSettings: () => Settings,
   ) {
-    win.on('blur', () => {
-      if (this.getSettings().hideOnBlur && !this.editing && this.dialogDepth === 0) this.hide();
-    });
   }
 
   show(): void {

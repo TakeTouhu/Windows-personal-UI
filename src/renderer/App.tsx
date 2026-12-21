@@ -129,11 +129,10 @@ export function App() {
     if (!tile.target) return;
     const res = await api.launch(tile.id);
     if (!res.ok) toast(launchFailMessage(res.error));
-    else if (config.settings.hideAfterLaunch) api.hidePanel();
   };
 
   const createTile = (rect: Rect) => {
-    const tile: Tile = { id: newId(), ...rect, label: NEW_TILE_LABEL, color: 'slate', trigger: 'double', hotkey: null, target: null };
+    const tile: Tile = { id: newId(), ...rect, label: NEW_TILE_LABEL, trigger: 'double', hotkey: null, target: null };
     void commit({ ...config, tiles: [...config.tiles, tile] });
     setSelectedId(tile.id);
     setDialogTileId(tile.id);
@@ -178,7 +177,7 @@ export function App() {
         toast('空きがないためグリッドを追加できません');
         break;
       }
-      const tile: Tile = { id: newId(), ...rect, label: labelFromPath(path), color: 'slate', trigger: 'double', hotkey: null, target: { kind: 'path', path } };
+      const tile: Tile = { id: newId(), ...rect, label: labelFromPath(path), trigger: 'double', hotkey: null, target: { kind: 'path', path } };
       tiles = [...tiles, tile];
     }
     if (tiles !== config.tiles) void commit({ ...config, tiles });

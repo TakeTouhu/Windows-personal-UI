@@ -6,12 +6,12 @@ test('opens from toolbar and from tray event; changes save immediately', async (
   await enterEdit(page);
   await page.getByTestId('toolbar-settings').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
-  await page.getByTestId('settings-hide-on-blur').uncheck();
-  await page.getByTestId('settings-hide-after-launch').uncheck();
+  await expect(page.getByTestId('settings-hide-on-blur')).toHaveCount(0);
+  await expect(page.getByTestId('settings-hide-after-launch')).toHaveCount(0);
   await page.getByTestId('settings-login').check();
-  await page.getByTestId('settings-size').fill('400');
-  await expect(page.getByTestId('settings-size-value')).toHaveText('400px');
-  expect((await lastSaved(page)).settings).toMatchObject({ hideOnBlur: false, hideAfterLaunch: false, launchAtLogin: true, panelSize: 400 });
+  await page.getByTestId('settings-size').fill('1000');
+  await expect(page.getByTestId('settings-size-value')).toHaveText('1000px');
+  expect((await lastSaved(page)).settings).toMatchObject({ launchAtLogin: true, panelSize: 1000 });
   await page.getByTestId('settings-close').click();
   await expect(page.getByTestId('settings-dialog')).toBeHidden();
   await emit(page, { type: 'open-settings' });
@@ -22,10 +22,10 @@ test('size slider moves in 20px steps between the limits', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
   await emit(page, { type: 'open-settings' });
   const size = page.getByTestId('settings-size');
-  await expect(size).toHaveAttribute('min', '360');
-  await expect(size).toHaveAttribute('max', '1000');
+  await expect(size).toHaveAttribute('min', '720');
+  await expect(size).toHaveAttribute('max', '1600');
   await expect(size).toHaveAttribute('step', '20');
-  await expect(page.getByTestId('settings-size-value')).toHaveText('600px');
+  await expect(page.getByTestId('settings-size-value')).toHaveText('960px');
 });
 
 test('Esc closes the settings dialog', async ({ page }) => {

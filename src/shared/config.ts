@@ -5,12 +5,11 @@ import {
   DEFAULT_SETTINGS,
   PANEL_MAX,
   PANEL_MIN,
-  TILE_COLORS,
   type Config,
+  type Point,
   type Settings,
   type Target,
   type Tile,
-  type TileColor,
   type Trigger,
 } from './types';
 import { isLaunchableUrl } from './url';
@@ -33,8 +32,8 @@ function parseHotkey(v: unknown, rep: Repairs): string | null {
   return acc;
 }
 
-function sample(id: string, label: string, presetId: string, x: number, y: number, color: TileColor): Tile {
-  return { id, label, x, y, w: 18, h: 18, color, trigger: 'double', hotkey: null, target: { kind: 'system', presetId } };
+function sample(id: string, label: string, presetId: string, x: number, y: number): Tile {
+  return { id, label, x, y, w: 20, h: 20, trigger: 'double', hotkey: null, target: { kind: 'system', presetId } };
 }
 
 export function defaultConfig(): Config {
@@ -42,11 +41,11 @@ export function defaultConfig(): Config {
     version: 1,
     settings: { ...DEFAULT_SETTINGS },
     tiles: [
-      sample('sample-1', '設定', 'settings-home', 2, 2, 'blue'),
-      sample('sample-2', 'エクスプローラー', 'explorer', 21, 2, 'amber'),
-      sample('sample-3', 'ダウンロード', 'downloads', 40, 2, 'green'),
-      sample('sample-4', '電卓', 'calc', 2, 21, 'slate'),
-      sample('sample-5', 'タスクマネージャー', 'taskmgr', 21, 21, 'red'),
+      sample('sample-1', '設定', 'settings-home', 0, 0),
+      sample('sample-2', 'エクスプローラー', 'explorer', 20, 0),
+      sample('sample-3', 'ダウンロード', 'downloads', 40, 0),
+      sample('sample-4', '電卓', 'calc', 0, 20),
+      sample('sample-5', 'タスクマネージャー', 'taskmgr', 20, 20),
     ],
   };
 }
@@ -55,6 +54,14 @@ type Obj = Record<string, unknown>;
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** ウィンドウ位置。左や上のモニターでは負の座標になるので、有限の数なら受け入れる */
+function parsePoint(v: unknown): Point | null {
+  if (!isObj(v) || !finite(v.x) || !finite(v.y)) return null;
+  return { x: Math.round(v.x), y: Math.round(v.y) };
+}
+
 function parseSettings(raw: unknown, rep: Repairs): Settings {
   const s = isObj(raw) ? raw : {};
   const out: Settings = { ...DEFAULT_SETTINGS };
@@ -62,9 +69,10 @@ function parseSettings(raw: unknown, rep: Repairs): Settings {
   if (typeof s.panelSize === 'number' && Number.isFinite(s.panelSize)) {
     out.panelSize = Math.min(Math.max(Math.round(s.panelSize), PANEL_MIN), PANEL_MAX);
   }
-  if (typeof s.hideOnBlur === 'boolean') out.hideOnBlur = s.hideOnBlur;
-  if (typeof s.hideAfterLaunch === 'boolean') out.hideAfterLaunch = s.hideAfterLaunch;
+  if (typeof s.alwaysOnTop === 'boolean') out.alwaysOnTop = s.alwaysOnTop;
   if (typeof s.launchAtLogin === 'boolean') out.launchAtLogin = s.launchAtLogin;
+  out.windowPosition = parsePoint(s.windowPosition);
+  // 以前の版の hideOnBlur / hideAfterLaunch は使わなくなったので黙って捨てる（直した数には数えない）
   return out;
 }
 
@@ -93,7 +101,7 @@ function parseTarget(raw: unknown): Target | null {
   }
 }
 
-/** 構造が壊れているグリッドは null（捨てる）。色などの軽い不備は既定値で直す。 */
+/** 構造が壊れているグリッドは null（捨てる）。呼び出し方などの軽い不備は既定値で直す。以前の版の color は捨てる。 */
 function parseTile(raw: unknown, kept: Tile[], rep: Repairs): Tile | null {
   if (!isObj(raw)) return null;
   const { id, x, y, w, h } = raw;
@@ -107,7 +115,6 @@ function parseTile(raw: unknown, kept: Tile[], rep: Repairs): Tile | null {
     id,
     ...rect,
     label: typeof raw.label === 'string' ? raw.label : '',
-    color: (TILE_COLORS as readonly unknown[]).includes(raw.color) ? (raw.color as TileColor) : 'slate',
     trigger: raw.trigger === 'single' || raw.trigger === 'double' ? (raw.trigger as Trigger) : 'double',
     hotkey: parseHotkey(raw.hotkey, rep),
     target,
