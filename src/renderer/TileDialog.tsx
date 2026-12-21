@@ -212,8 +212,8 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
                             autoLabel(p.label);
                           }}
                         >
-                          <span class="preset-glyph" aria-hidden="true">
-                            {p.glyph}
+                          <span class="preset-glyph sym" aria-hidden="true">
+                            {p.symbol}
                           </span>
                           {p.label}
                         </button>

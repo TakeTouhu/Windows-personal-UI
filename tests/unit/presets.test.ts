@@ -10,3 +10,34 @@ test('no dangerous presets', () => {
   const text = JSON.stringify(PRESETS);
   expect(text).not.toMatch(/shutdown|logoff|restart/i);
 });
+
+test('すべてのプリセットに記号・種類・アイコンの取り元がある', () => {
+  for (const p of PRESETS) {
+    expect(p.symbol, p.id).toMatch(/^[a-z_]+$/);
+    if (p.id !== 'lock') expect(p.iconSources.length, p.id).toBeGreaterThan(0); // ロックは記号で表示する
+    expect(['SYS', 'DIR', 'APP'], p.id).toContain(p.kind);
+  }
+});
+
+test('フォルダーは DIR、標準ツールは APP、ほかは SYS', () => {
+  for (const p of PRESETS) {
+    const want = p.category === 'フォルダ' ? 'DIR' : p.category === 'ツール' ? 'APP' : 'SYS';
+    expect(p.kind, p.id).toBe(want);
+  }
+});
+
+test('絵文字を使わない', () => {
+  for (const p of PRESETS) expect(JSON.stringify(p), p.id).not.toMatch(/\p{Extended_Pictographic}/u);
+});
+
+test('実際の場所があるフォルダーは Electron の場所の名前を持つ', () => {
+  expect(findPreset('downloads')?.folder).toBe('downloads');
+  expect(findPreset('documents')?.folder).toBe('documents');
+  expect(findPreset('this-pc')?.folder).toBeUndefined();
+});
+
+test('Windows のショートカットキーがある機能は補足に出せる', () => {
+  expect(findPreset('settings-home')?.shortcut).toBe('Win + I');
+  expect(findPreset('explorer')?.shortcut).toBe('Win + E');
+  expect(findPreset('taskmgr')?.shortcut).toBe('Ctrl + Shift + Esc');
+});

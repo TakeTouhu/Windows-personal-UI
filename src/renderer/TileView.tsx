@@ -36,7 +36,7 @@ export function TileView({ tile }: { tile: Tile }) {
   return (
     <div class={`tile-body${tile.target ? '' : ' tile--empty'}`}>
       <div class="tile-icon" aria-hidden="true">
-        {preset ? <span class="tile-glyph">{preset.glyph}</span> : icon ? <img src={icon} alt="" /> : <span class="tile-letter">{letter}</span>}
+        {preset ? <span class="tile-glyph sym" aria-hidden="true">{preset.symbol}</span> : icon ? <img src={icon} alt="" /> : <span class="tile-letter">{letter}</span>}
       </div>
       <div class="tile-label" data-testid="tile-label">
         {tile.label || (tile.target ? '' : '未設定')}
