@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  tileLayout,
   categoryOf,
   fallbackSymbol,
   firstMatch,
@@ -100,4 +101,24 @@ test('fallbackSymbol: 種類ごとの記号（Material Symbols の名前）', ()
   expect(fallbackSymbol('DIR')).toBe('folder');
   expect(fallbackSymbol('FILE')).toBe('description');
   expect(fallbackSymbol('URL')).toBe('language');
+});
+
+describe('tileLayout: タイルの大きさ（目盛り）で中身の並べ方を決める', () => {
+  test.each([
+    [7, 20, 'icon'],
+    [20, 7, 'icon'],
+    [8, 8, 'compact'],
+    [16, 10, 'compact'],
+    [20, 10, 'wide'], // 幅がちょうど高さの 2 倍 → 横長（仕様: 2 倍以上）
+    [40, 10, 'wide'],
+    [40, 20, 'wide'],
+    [20, 20, 'normal'],
+    [30, 16, 'normal'],
+    [35, 40, 'normal'],
+    [40, 40, 'large'],
+    [36, 36, 'large'],
+    [80, 30, 'wide'],
+  ] as const)('%i×%i → %s', (w, h, want) => {
+    expect(tileLayout(w, h)).toBe(want);
+  });
 });

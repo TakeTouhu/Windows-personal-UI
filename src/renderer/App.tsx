@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { findAddSpot, findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
+import { applyQuickSize, findAddSpot, findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
 import type { SystemStats } from '../shared/stats';
 import { firstMatch, inCategory, matchesQuery, type Category } from '../shared/tileInfo';
-import { GRID_PAD, type Config, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
+import { GRID_PAD, type QuickSize, type Config, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
 import { api } from './api';
 import { Header } from './Header';
 import { labelFromPath, NEW_TILE_LABEL } from './labels';
@@ -22,6 +22,11 @@ type MatchStage = null | { kind: 'pick-ref' } | { kind: 'pick-mode'; refId: stri
 const MATCH_FAIL = {
   overlap: 'ほかのグリッドと重なるため、サイズを合わせられません',
   'out-of-bounds': 'パネルからはみ出すため、サイズを合わせられません',
+} as const;
+
+const QUICK_FAIL = {
+  overlap: 'ほかのグリッドと重なるため、大きさを変えられません',
+  'out-of-bounds': 'パネルからはみ出すため、大きさを変えられません',
 } as const;
 
 const NO_SPACE = '空いている場所がありません。配置を編集で場所を空けてください';
@@ -261,6 +266,14 @@ export function App() {
     else say(fail(MATCH_FAIL[r.reason]));
   };
 
+  const quickSize = (id: string, size: QuickSize) => {
+    const tile = config.tiles.find((t) => t.id === id);
+    if (!tile) return;
+    const r = applyQuickSize(tile, size, config.tiles);
+    if (r.ok) changeRect(id, r.rect);
+    else say(fail(QUICK_FAIL[r.reason]));
+  };
+
   const deleteSelected = () => {
     if (!selectedId) return;
     void commit({ ...config, tiles: config.tiles.filter((t) => t.id !== selectedId) });
@@ -356,6 +369,7 @@ export function App() {
           mode={mode}
           selectedId={selectedId}
           dimmed={dimmed}
+          onQuickSize={quickSize}
           onActivate={activate}
           onSelect={select}
           onCreate={startNewTile}

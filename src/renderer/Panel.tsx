@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import {
   applyResize,
+  quickSizeOf,
   canPlace,
   moveRect,
   rectFromPoints,
@@ -9,7 +10,8 @@ import {
   type Guide,
   type ResizeEdges,
 } from '../shared/layout';
-import { GRID_H, GRID_W, MIN_TILE, SNAP_UNITS, type Point, type Rect, type Tile } from '../shared/types';
+import { tileLayout } from '../shared/tileInfo';
+import { GRID_H, GRID_W, MIN_TILE, QUICK_SIZES, SNAP_UNITS, type Point, type QuickSize, type Rect, type Tile } from '../shared/types';
 import { TileView } from './TileView';
 
 export type Mode = 'normal' | 'edit';
@@ -27,6 +29,8 @@ interface Props {
   onDropFiles(files: File[], at: Point): void;
   /** 絞り込みで外れたタイル（薄く表示し、クリックしても起動しない） */
   dimmed?: ReadonlySet<string>;
+  /** 選んだグリッドを 1×1 / 2×1 / 2×2 にする */
+  onQuickSize?(id: string, size: QuickSize): void;
 }
 
 export const pctX = (v: number) => `${(v / GRID_W) * 100}%`;
@@ -100,6 +104,8 @@ export function Panel(props: Props) {
   const onPointerDown = (e: PointerEvent) => {
     if (mode !== 'edit' || e.button !== 0) return;
     const el = e.target as HTMLElement;
+    // サイズ切り替えのボタンなどは、グリッドの移動や作成にしない
+    if (el.closest('[data-no-gesture]')) return;
     const base = { pointerId: e.pointerId, startPx: { x: e.clientX, y: e.clientY }, moved: false };
     const handle = el.closest<HTMLElement>('[data-handle]');
     const tileEl = el.closest<HTMLElement>('[data-tile-id]');
@@ -183,6 +189,7 @@ export function Panel(props: Props) {
             data-tile-id={t.id}
             data-selected={selected ? 'true' : undefined}
             data-dim={dim ? 'true' : undefined}
+            data-layout={tileLayout(t.w, t.h)}
             style={rectStyle(t)}
             onClick={(e) => {
               if (mode === 'normal' && !dim && t.trigger === 'single' && e.detail <= 1) props.onActivate(t);
@@ -198,6 +205,25 @@ export function Panel(props: Props) {
             <TileView tile={t} />
             {selected && !preview &&
               HANDLES.map(([name]) => <div key={name} class={`handle handle--${name}`} data-handle={name} data-testid={`handle-${name}`} />)}
+            {selected && !preview && props.onQuickSize && (
+              <div class="quick-sizes" data-no-gesture role="group" aria-label="大きさ" onDblClick={(e) => e.stopPropagation()}>
+                {(Object.keys(QUICK_SIZES) as QuickSize[]).map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    class="quick-size"
+                    data-testid={`quick-${q}`}
+                    aria-pressed={quickSizeOf(t) === q}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onQuickSize!(t.id, q);
+                    }}
+                  >
+                    {q.replace('x', '×')}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}

@@ -90,3 +90,38 @@ test('dropping where it does not fit uses the first free spot', async ({ page })
   await expect(page.getByTestId('tile')).toHaveCount(2);
   expect((await lastSaved(page)).tiles[1]).toMatchObject({ x: 0, y: 0, w: 6, h: 6, label: 'a' });
 });
+
+test('1×1 / 2×1 / 2×2 で選んだグリッドの大きさをすぐ変え、保存する', async ({ page }) => {
+  await openPanel(page, { config: configWith([{ id: 'a', x: 10, y: 10, w: 20, h: 20 }]) });
+  await enterEdit(page);
+  await expect(page.getByTestId('quick-1x1')).toHaveCount(0); // 選ぶまでは出ない
+  await page.locator('[data-tile-id="a"]').click();
+  await expect(page.getByTestId('quick-1x1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('quick-2x1')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('quick-2x1').click();
+  expect((await lastSaved(page)).tiles[0]).toMatchObject({ x: 10, y: 10, w: 40, h: 20 });
+  await expectBox(page, '[data-tile-id="a"]', (await grid(page)).box(10, 10, 40, 20));
+  await expect(page.getByTestId('quick-2x1')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('quick-2x2').click();
+  expect((await lastSaved(page)).tiles[0]).toMatchObject({ x: 10, y: 10, w: 40, h: 40 });
+  // 選択はそのまま（ボタンを押してもグリッドの移動にならない）
+  await expect(page.locator('[data-tile-id="a"]')).toHaveAttribute('data-selected', 'true');
+});
+
+test('右端のグリッドを 2×1 にすると、はみ出さない位置までずらす', async ({ page }) => {
+  await openPanel(page, { config: configWith([{ id: 'a', x: 60, y: 0, w: 20, h: 20 }]) });
+  await enterEdit(page);
+  await page.locator('[data-tile-id="a"]').click();
+  await page.getByTestId('quick-2x1').click();
+  expect((await lastSaved(page)).tiles[0]).toMatchObject({ x: 40, y: 0, w: 40, h: 20 });
+});
+
+test('重なるときは変えず、下の帯に理由を出す', async ({ page }) => {
+  await openPanel(page, { config: configWith([{ id: 'a', x: 0, y: 0, w: 20, h: 20 }, { id: 'b', x: 20, y: 0, w: 20, h: 20 }]) });
+  await enterEdit(page);
+  await page.locator('[data-tile-id="a"]').click();
+  await page.getByTestId('quick-2x1').click();
+  await expect(page.getByTestId('toast')).toHaveText('ほかのグリッドと重なるため、大きさを変えられません');
+  await expect(page.getByTestId('toast')).toHaveAttribute('data-error', 'true');
+  expect(await calls(page, 'saveConfig')).toEqual([]);
+});

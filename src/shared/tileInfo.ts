@@ -136,3 +136,14 @@ const FALLBACK: Record<TileKind, string> = { APP: 'apps', SYS: 'settings', DIR: 
 export function fallbackSymbol(kind: TileKind): string {
   return FALLBACK[kind];
 }
+
+export type TileLayout = 'icon' | 'compact' | 'normal' | 'wide' | 'large';
+
+/** タイルの大きさ（目盛り）から中身の並べ方を決める。横長は幅が高さの 2 倍以上 */
+export function tileLayout(w: number, h: number): TileLayout {
+  if (Math.min(w, h) < 8) return 'icon';
+  if (h < 14) return w >= 2 * h ? 'wide' : 'compact';
+  if (w >= 2 * h) return 'wide';
+  if (w >= 36 && h >= 36) return 'large';
+  return 'normal';
+}
