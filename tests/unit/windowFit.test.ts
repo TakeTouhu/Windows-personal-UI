@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { defaultConfig } from '../../src/shared/config';
-import { keepMainPosition, placeWindow, windowSize } from '../../src/shared/windowFit';
+import { keepMainPosition, placeWindow, resizeToRatio, windowSize } from '../../src/shared/windowFit';
 import type { Config, Point } from '../../src/shared/types';
 
 const FULL_HD = { x: 0, y: 0, width: 1920, height: 1032 };
@@ -62,4 +62,39 @@ test('keepMainPosition: 画面側の古い位置で上書きしない', () => {
   const fromRenderer = withPos({ x: 0, y: 0 }, { panelSize: 1000 });
   expect(keepMainPosition(fromRenderer, main).settings).toEqual({ ...fromRenderer.settings, windowPosition: { x: 500, y: 20 } });
   expect(keepMainPosition(fromRenderer, main).tiles).toBe(fromRenderer.tiles);
+});
+
+describe('resizeToRatio: ドラッグ中もグリッドを 4:3 に保つ', () => {
+  const BIG = { x: 0, y: 0, width: 4000, height: 3000 };
+  const cur = { x: 500, y: 50, width: 960, height: 938 };
+  const h = (w: number) => windowSize(w).height;
+
+  test('右辺: 幅に合わせて高さを決め、左上は動かない', () => {
+    expect(resizeToRatio({ ...cur, width: 1200 }, 'right', cur, BIG)).toEqual({ bounds: { x: 500, y: 50, width: 1200, height: h(1200) }, panelSize: 1200, zoom: 1 });
+  });
+  test('左辺は右端、左上の角は右下の角が動かない', () => {
+    expect(resizeToRatio({ ...cur, x: 260, width: 1200 }, 'left', cur, BIG).bounds).toEqual({ x: 260, y: 50, width: 1200, height: h(1200) });
+    expect(resizeToRatio({ ...cur, width: 1200 }, 'top-left', cur, BIG).bounds).toEqual({ x: 500 + 960 - 1200, y: 50 + 938 - h(1200), width: 1200, height: h(1200) });
+  });
+  test('下辺: 高さから幅を逆算する', () => {
+    expect(resizeToRatio({ ...cur, height: h(1000) }, 'bottom', cur, BIG).bounds).toEqual({ x: 500, y: 50, width: 1000, height: h(1000) });
+  });
+  test('横幅は 720〜1600 に収める', () => {
+    expect(resizeToRatio({ ...cur, width: 600 }, 'right', cur, BIG).panelSize).toBe(720);
+    expect(resizeToRatio({ ...cur, width: 2000 }, 'right', cur, BIG).panelSize).toBe(1600);
+  });
+  test('作業領域の高さを超えない最大の幅で止まる', () => {
+    expect(resizeToRatio({ ...cur, width: 1200 }, 'right', cur, { x: 0, y: 0, width: 1920, height: 900 })).toEqual({ bounds: { x: 500, y: 50, width: 909, height: 900 }, panelSize: 909, zoom: 1 });
+  });
+  test('縮小表示していても、作業領域に収まる大きさなら等倍に戻す', () => {
+    const small = { ...cur, width: 768, height: 750 };
+    expect(resizeToRatio({ ...small, width: 800 }, 'right', small, BIG)).toEqual({ bounds: { x: 500, y: 50, width: 800, height: h(800) }, panelSize: 800, zoom: 1 });
+  });
+  test('720 でも入らない小さい画面では、720 を縮めて表示する', () => {
+    const wa = { x: 0, y: 0, width: 1366, height: 728 };
+    const r = resizeToRatio({ ...cur, width: 1000 }, 'right', cur, wa);
+    expect(r.panelSize).toBe(720);
+    expect(r.zoom).toBeCloseTo(728 / h(720));
+    expect(r.bounds.height).toBe(728);
+  });
 });

@@ -20,7 +20,7 @@ const bounds = (app: Awaited<ReturnType<typeof launchApp>>) =>
 const winState = (app: Awaited<ReturnType<typeof launchApp>>) =>
   app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
-    return { visible: w.isVisible(), minimized: w.isMinimized(), minimizable: w.isMinimizable(), onTop: w.isAlwaysOnTop(), zoom: w.webContents.getZoomFactor() };
+    return { visible: w.isVisible(), minimized: w.isMinimized(), minimizable: w.isMinimizable(), resizable: w.isResizable(), onTop: w.isAlwaysOnTop(), zoom: w.webContents.getZoomFactor() };
   });
 const savedConfig = () => JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
 
@@ -29,7 +29,7 @@ test('起動するとパネルが横長のウィンドウで見え、設定フ�
   const win = await app.firstWindow();
   await expect(win.getByTestId('tile')).toHaveCount(5);
   const st = await winState(app);
-  expect(st).toMatchObject({ visible: true, minimized: false, minimizable: true, onTop: false });
+  expect(st).toMatchObject({ visible: true, minimized: false, minimizable: true, resizable: true, onTop: false });
   const b = await bounds(app);
   // 960×938 が作業領域に入らなければ同じ比率で縮む
   expect(b.width / b.height).toBeCloseTo(960 / 938, 2);

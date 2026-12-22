@@ -4,7 +4,11 @@ import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from '.
 
 export type ImportResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
 
-export type PanelEvent = { type: 'shown' } | { type: 'hidden' };
+export type PanelEvent =
+  | { type: 'shown' }
+  | { type: 'hidden' }
+  /** ドラッグでウィンドウの大きさが変わった（本体は保存済み） */
+  | { type: 'panel-size'; panelSize: number };
 
 export interface AppState {
   config: Config;

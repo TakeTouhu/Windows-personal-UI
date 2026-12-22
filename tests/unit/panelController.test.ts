@@ -1,7 +1,16 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {} }));
+const BIG = { x: 0, y: 0, width: 4000, height: 3000 };
+vi.mock('electron', () => ({
+  BrowserWindow: class {},
+  screen: {
+    getDisplayMatching: () => ({ workArea: BIG }),
+    getAllDisplays: () => [{ workArea: BIG }],
+    getDisplayNearestPoint: () => ({ workArea: BIG }),
+    getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+  },
+}));
 
 const { PanelController } = await import('../../src/main/panelWindow');
 
@@ -29,5 +38,75 @@ describe('PanelController: 画面に「見えている／隠れている」を�
     win.emit('restore');
     win.emit('hide');
     expect(win.webContents.send.mock.calls.map((c) => c[1])).toEqual([{ type: 'hidden' }, { type: 'shown' }, { type: 'hidden' }]);
+  });
+});
+
+/** 大きさを変えられる偽の窓 */
+function sizedWindow(zoom = 1) {
+  let bounds = { x: 100, y: 50, width: 960, height: 938 };
+  const win = Object.assign(fakeWindow(), {
+    getBounds: () => bounds,
+    setBounds: vi.fn((b: typeof bounds) => (bounds = b)),
+    setResizable: vi.fn(),
+    isAlwaysOnTop: () => false,
+    setAlwaysOnTop: vi.fn(),
+    isMinimized: () => false,
+  });
+  const webContents = Object.assign(win.webContents, { getZoomFactor: () => zoom, setZoomFactor: vi.fn() });
+  return Object.assign(win, { webContents });
+}
+
+describe('PanelController: ドラッグでの大きさ変更', () => {
+  it('ドラッグ中は 4:3 に合わせた大きさにする', () => {
+    const win = sizedWindow();
+    new PanelController(win as never);
+    const e = { preventDefault: vi.fn() };
+    win.emit('will-resize', e, { x: 100, y: 50, width: 1200, height: 900 }, { edge: 'right' });
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(win.setBounds).toHaveBeenCalledWith({ x: 100, y: 50, width: 1200, height: 1118 });
+  });
+
+  it('ドラッグを終えたら、決めた横幅と位置を知らせる', () => {
+    const win = sizedWindow(0.8);
+    const c = new PanelController(win as never);
+    const cb = vi.fn();
+    c.onResized(cb);
+    win.emit('will-resize', { preventDefault: vi.fn() }, { x: 100, y: 50, width: 1000, height: 900 }, { edge: 'right' });
+    expect(win.webContents.setZoomFactor).toHaveBeenCalledWith(1);
+    win.emit('resized');
+    expect(cb).toHaveBeenCalledWith({ panelSize: 1000, position: { x: 100, y: 50 } });
+  });
+
+  it('resized が来なくても、ドラッグが止まって少し経てば知らせる', () => {
+    vi.useFakeTimers();
+    const win = sizedWindow();
+    const c = new PanelController(win as never);
+    const cb = vi.fn();
+    c.onResized(cb);
+    win.emit('will-resize', { preventDefault: vi.fn() }, { x: 100, y: 50, width: 1100, height: 900 }, { edge: 'right' });
+    vi.advanceTimersByTime(499);
+    expect(cb).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(cb).toHaveBeenCalledTimes(1);
+    win.emit('resized');
+    expect(cb).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('ドラッグせずに来た resized は知らせない', () => {
+    const win = sizedWindow();
+    const c = new PanelController(win as never);
+    const cb = vi.fn();
+    c.onResized(cb);
+    win.emit('resized');
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it('設定の反映で大きさを変えられない状態に戻さない', () => {
+    const win = sizedWindow();
+    const c = new PanelController(win as never);
+    c.apply({ panelHotkey: 'Control+Alt+Space', panelSize: 1200, alwaysOnTop: false, launchAtLogin: false, windowPosition: null });
+    expect(win.setBounds).toHaveBeenCalled();
+    expect(win.setResizable).not.toHaveBeenCalledWith(false);
   });
 });

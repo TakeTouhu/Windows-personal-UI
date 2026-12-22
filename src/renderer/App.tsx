@@ -111,6 +111,7 @@ export function App() {
     return api.onEvent((e) => {
       if (e.type === 'shown') setPanelVisible(true);
       if (e.type === 'hidden') setPanelVisible(false);
+      if (e.type === 'panel-size') setConfig((c) => (c ? { ...c, settings: { ...c.settings, panelSize: e.panelSize } } : c));
     });
   }, []);
 

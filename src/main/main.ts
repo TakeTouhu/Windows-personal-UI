@@ -73,6 +73,11 @@ function start(): void {
     config = { ...config, settings: { ...config.settings, windowPosition: p } };
     store.save(config);
   });
+  controller.onResized(({ panelSize, position }) => {
+    config = { ...config, settings: { ...config.settings, panelSize, windowPosition: position } };
+    store.save(config);
+    controller.send({ type: 'panel-size', panelSize });
+  });
 
   const launchTile = async (id: string) => {
     const tile = config.tiles.find((t) => t.id === id);

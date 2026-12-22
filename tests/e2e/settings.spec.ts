@@ -135,3 +135,12 @@ test('設定: 見出しと × があり、大きさは横幅で 720〜1600、隠
   await dlg.getByTestId('dialog-close').click();
   await expect(dlg).toHaveCount(0);
 });
+
+test('ドラッグで変えた横幅が設定に出て、別の変更を保存しても戻らない', async ({ page }) => {
+  await openPanel(page, { config: configWith([]) });
+  await page.evaluate(() => (window as unknown as { __emit(e: unknown): void }).__emit({ type: 'panel-size', panelSize: 1200 }));
+  await page.getByTestId('open-settings').click();
+  await expect(page.getByTestId('settings-size-value')).toHaveText('1200px');
+  await page.getByTestId('settings-login').check();
+  expect((await lastSaved(page)).settings).toMatchObject({ launchAtLogin: true, panelSize: 1200 });
+});
