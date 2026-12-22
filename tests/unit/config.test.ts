@@ -125,3 +125,36 @@ test('最初のサンプルは 1x1 の 5 つ', () => {
     [0, 0, 20, 20], [20, 0, 20, 20], [40, 0, 20, 20], [0, 20, 20, 20], [20, 20, 20, 20],
   ]);
 });
+
+const calcTile = { id: 'c', x: 0, y: 0, w: 20, h: 20, label: '電卓', trigger: 'double', hotkey: null, target: { kind: 'system', presetId: 'calc' } };
+const parse1 = (t: object) => parseConfig({ version: 1, settings: {}, tiles: [t] });
+
+test('表示のしかた: 以前のタイル（display なし）はそのまま、直した件数 0', () => {
+  const r = parse1(calcTile);
+  expect(r.ok && r.config.tiles[0].display).toBeUndefined();
+  expect(r.ok && r.repaired).toBe(0);
+});
+
+test('表示のしかた: パネル上に表示はそのまま残る', () => {
+  const r = parse1({ ...calcTile, display: 'dock', dock: { window: 'メモ', closed: true } });
+  expect(r.ok && r.config.tiles[0]).toMatchObject({ display: 'dock', dock: { window: 'メモ', closed: true } });
+  expect(r.ok && r.repaired).toBe(0);
+});
+
+test('表示のしかた: 貼り付けられない登録先の dock は外して直す', () => {
+  const r = parse1({ ...calcTile, target: { kind: 'url', url: 'https://a.b' }, display: 'dock' });
+  expect(r.ok && r.config.tiles[0].display).toBeUndefined();
+  expect(r.ok && r.repaired).toBe(1);
+});
+
+test('表示のしかた: dock の不正な項目だけ落とす', () => {
+  const r = parse1({ ...calcTile, display: 'dock', dock: { window: 5, closed: 'yes' } });
+  expect(r.ok && r.config.tiles[0].dock).toEqual({});
+  expect(r.ok && r.repaired).toBe(1);
+});
+
+test('表示のしかた: クリックで起動のタイルの dock は黙って落とす', () => {
+  const r = parse1({ ...calcTile, display: 'launch', dock: { closed: true } });
+  expect(r.ok && r.config.tiles[0].dock).toBeUndefined();
+  expect(r.ok && r.repaired).toBe(0);
+});

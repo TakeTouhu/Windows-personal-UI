@@ -40,13 +40,33 @@ export type Target =
 
 export type Trigger = 'double' | 'single';
 
+/** 表示のしかた: クリックで起動する／アプリの窓をグリッドに貼り付けて表示する */
+export type TileDisplay = 'launch' | 'dock';
+
+/** パネル上に表示するグリッドの設定 */
+export interface DockPrefs {
+  /** 「使う窓」で選んだ窓のタイトル。なければ新しく開いた窓を使う */
+  window?: string;
+  /** 利用者が貼り付けた窓を閉じた。「開く」を押すまで自動では起動しない（本体が持ち主） */
+  closed?: boolean;
+}
+
+/** 貼り付けの状態（本体から画面へ知らせる） */
+export type DockState = 'docked' | 'starting' | 'closed' | 'missing' | 'failed' | 'taken';
+
 export interface Tile extends Rect {
   id: string;
   label: string;
   trigger: Trigger;
   hotkey: string | null;
   target: Target | null;
+  /** 省略時は 'launch'（以前の版の設定にはない） */
+  display?: TileDisplay;
+  /** display が 'dock' のときだけ */
+  dock?: DockPrefs;
 }
+
+export const displayOf = (t: Tile): TileDisplay => t.display ?? 'launch';
 
 export interface Settings {
   panelHotkey: string;

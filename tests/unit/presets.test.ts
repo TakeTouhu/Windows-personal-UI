@@ -13,7 +13,7 @@ test('no dangerous presets', () => {
 
 test('すべてのプリセットに記号・種類・アイコンの取り元がある', () => {
   for (const p of PRESETS) {
-    expect(p.symbol, p.id).toMatch(/^[a-z_]+$/);
+    expect(p.symbol, p.id).toMatch(/^[a-z0-9_]+$/);
     if (p.id !== 'lock') expect(p.iconSources.length, p.id).toBeGreaterThan(0); // ロックは記号で表示する
     expect(['SYS', 'DIR', 'APP'], p.id).toContain(p.kind);
   }
@@ -40,4 +40,10 @@ test('Windows のショートカットキーがある機能は補足に出せる
   expect(findPreset('settings-home')?.shortcut).toBe('Win + I');
   expect(findPreset('explorer')?.shortcut).toBe('Win + E');
   expect(findPreset('taskmgr')?.shortcut).toBe('Ctrl + Shift + Esc');
+});
+
+test('付箋のプリセットがツールにある', () => {
+  const p = findPreset('sticky-notes');
+  expect(p).toMatchObject({ label: '付箋', category: 'ツール', symbol: 'sticky_note_2', kind: 'APP' });
+  expect(p?.command).toEqual({ type: 'exec', file: 'explorer.exe', args: ['shell:AppsFolder\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App'] });
 });

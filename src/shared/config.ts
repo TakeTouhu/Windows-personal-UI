@@ -1,11 +1,13 @@
 import { normalizeAccelerator } from './accelerator';
 import { canPlace } from './layout';
+import { dockability } from './dockable';
 import { findPreset } from './presets';
 import {
   DEFAULT_SETTINGS,
   PANEL_MAX,
   PANEL_MIN,
   type Config,
+  type DockPrefs,
   type Point,
   type Settings,
   type Target,
@@ -118,7 +120,29 @@ function parseTile(raw: unknown, kept: Tile[], rep: Repairs): Tile | null {
     trigger: raw.trigger === 'single' || raw.trigger === 'double' ? (raw.trigger as Trigger) : 'double',
     hotkey: parseHotkey(raw.hotkey, rep),
     target,
+    ...parseDisplay(raw, target, rep),
   };
+}
+
+/** 表示のしかた。貼り付けられない登録先の 'dock' は「クリックで起動」に直す */
+function parseDisplay(raw: Record<string, unknown>, target: Target | null, rep: Repairs): Pick<Tile, 'display' | 'dock'> {
+  if (raw.display !== 'dock') return {};
+  if (!dockability(target).ok) {
+    rep.n++;
+    return {};
+  }
+  const dock: DockPrefs = {};
+  const d = raw.dock;
+  let bad = d != null && !isObj(d);
+  if (isObj(d)) {
+    if (typeof d.window === 'string') dock.window = d.window;
+    else if (d.window !== undefined) bad = true;
+    if (typeof d.closed === 'boolean') dock.closed = d.closed;
+    else if (d.closed !== undefined) bad = true;
+  }
+  // 不正な項目が複数あっても、1 つのグリッドの修理は 1 件と数える
+  if (bad) rep.n++;
+  return { display: 'dock', dock };
 }
 
 export function parseConfig(raw: unknown): ParseResult {

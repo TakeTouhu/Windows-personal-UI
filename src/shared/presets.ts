@@ -20,6 +20,14 @@ export interface Preset {
   shortcut?: string;
   /** 実際の場所があるフォルダー */
   folder?: KnownFolder;
+  /** パネル上に表示できるとき、その窓の見分け方 */
+  dock?: DockIdentity;
+}
+
+/** 窓の見分け方。aumids は AppUserModelID、exes は小文字の exe ファイル名（パスなし） */
+export interface DockIdentity {
+  aumids: string[];
+  exes: string[];
 }
 
 const uri = (u: string): Command => ({ type: 'uri', uri: u });
@@ -28,8 +36,12 @@ const exec = (file: string, args: string[] = []): Command => ({ type: 'exec', fi
 const SYS32 = 'C:\\Windows\\System32\\';
 const SETTINGS_APP = 'shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel';
 const store = (aumid: string) => `shell:AppsFolder\\${aumid}`;
+const CALC = 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App';
+const NOTEPAD = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
+const PAINT = 'Microsoft.Paint_8wekyb3d8bbwe!App';
+const STICKY = 'Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App';
 
-type Extra = Pick<Preset, 'shortcut' | 'folder'>;
+type Extra = Pick<Preset, 'shortcut' | 'folder' | 'dock'>;
 
 function settings(id: string, label: string, symbol: string, page: string, extra: Extra = {}): Preset {
   return { id, label, category: '設定', command: uri(`ms-settings:${page}`), symbol, kind: 'SYS', iconSources: [SETTINGS_APP], ...extra };
@@ -91,9 +103,19 @@ export const PRESETS: Preset[] = [
   folder('recycle-bin', 'ごみ箱', 'delete', 'shell:RecycleBinFolder'),
   folder('startup', 'スタートアップ', 'rocket_launch', 'shell:Startup'),
 
-  tool('calc', '電卓', 'calculate', exec('calc.exe'), [store('Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'), `${SYS32}calc.exe`]),
-  tool('notepad', 'メモ帳', 'edit_note', exec('notepad.exe'), [store('Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'), `${SYS32}notepad.exe`]),
-  tool('paint', 'ペイント', 'brush', exec('mspaint.exe'), [store('Microsoft.Paint_8wekyb3d8bbwe!App'), `${SYS32}mspaint.exe`]),
+  tool('calc', '電卓', 'calculate', exec('calc.exe'), [store(CALC), `${SYS32}calc.exe`], {
+    dock: { aumids: [CALC], exes: ['calculatorapp.exe', 'calc.exe'] },
+  }),
+  tool('notepad', 'メモ帳', 'edit_note', exec('notepad.exe'), [store(NOTEPAD), `${SYS32}notepad.exe`], {
+    dock: { aumids: [NOTEPAD], exes: ['notepad.exe'] },
+  }),
+  tool('paint', 'ペイント', 'brush', exec('mspaint.exe'), [store(PAINT), `${SYS32}mspaint.exe`], {
+    dock: { aumids: [PAINT], exes: ['mspaint.exe'] },
+  }),
+  // ストア版の付箋。OneNote に入っている新しい版は「アプリ」の一覧から登録する
+  tool('sticky-notes', '付箋', 'sticky_note_2', exec('explorer.exe', [store(STICKY)]), [store(STICKY)], {
+    dock: { aumids: [STICKY], exes: ['microsoft.notes.exe'] },
+  }),
   tool('snip', '画面の切り取り', 'content_cut', uri('ms-screenclip:'), [store('Microsoft.ScreenSketch_8wekyb3d8bbwe!App'), `${SYS32}SnippingTool.exe`], {
     shortcut: 'Win + Shift + S',
   }),
