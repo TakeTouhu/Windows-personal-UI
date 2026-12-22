@@ -38,6 +38,7 @@ export interface WinApi {
   place(h: Hwnd, r: PxBox): boolean;
   /** 前面化せずに、重なり順をいちばん上（常に手前の窓の下）にする */
   raise(h: Hwnd): void;
+  isMinimized(h: Hwnd): boolean;
   /** 前面化しない最小化（SW_SHOWMINNOACTIVE） */
   minimize(h: Hwnd): void;
   /** 前面化せずに表示を戻す（SW_SHOWNOACTIVATE） */
@@ -229,6 +230,7 @@ function create(): WinApi {
         return !!SetWindowPos(n(h), HWND_TOP, r.x, r.y, r.width, r.height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
       }, false),
     raise: (h) => safe(() => void SetWindowPos(n(h), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER), undefined),
+    isMinimized: (h) => safe(() => !!IsIconic(n(h)), false),
     minimize: (h) => safe(() => void ShowWindow(n(h), SW_SHOWMINNOACTIVE), undefined),
     restore: (h) => safe(() => void ShowWindow(n(h), SW_SHOWNOACTIVATE), undefined),
     setTopmost: (h, on) =>
