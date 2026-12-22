@@ -63,7 +63,7 @@ test('match and delete need a selection', async ({ page }) => {
   await enterEdit(page);
   await expect(page.getByTestId('toolbar-match')).toBeDisabled();
   await expect(page.getByTestId('toolbar-delete')).toBeDisabled();
-  await expect(page.getByTestId('toolbar-settings')).toBeEnabled();
+  await expect(page.getByTestId('toolbar-done')).toBeEnabled();
 });
 
 test('delete removes the selected tile and saves', async ({ page }) => {

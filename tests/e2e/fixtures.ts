@@ -123,7 +123,7 @@ export function configWith(tiles: Partial<Tile>[], settings: Partial<Settings> =
 
 export async function enterEdit(page: Page): Promise<void> {
   await page.getByTestId('edit-toggle').click();
-  await page.getByTestId('toolbar').waitFor();
+  await page.getByTestId('edit-banner').waitFor();
 }
 
 /** グリッドの目盛りとページの座標の換算（パネルの位置と 1 目盛りの px） */

@@ -4,7 +4,7 @@ import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from '.
 
 export type ImportResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
 
-export type PanelEvent = { type: 'shown' } | { type: 'hidden' } | { type: 'enter-edit' } | { type: 'open-settings' };
+export type PanelEvent = { type: 'shown' } | { type: 'hidden' };
 
 export interface AppState {
   config: Config;

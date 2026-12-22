@@ -49,23 +49,26 @@ test('Esc in normal mode does not minimize the always-shown panel', async ({ pag
   expect(await calls(page, 'minimize')).toEqual([]);
 });
 
-test('startup notice and failed hotkeys are shown', async ({ page }) => {
+test('startup notice and failed hotkeys are shown one after another', async ({ page }) => {
+  await page.clock.install();
   await openPanel(page, {
     config: configWith([{ id: 'a', hotkey: 'Control+Alt+K' }]),
     notice: 'お知らせ',
     hotkeyStatus: { panel: false, failedTileIds: ['a'] },
   });
-  await expect(page.getByTestId('toast')).toContainText('お知らせ');
-  await expect(page.getByTestId('toast')).toContainText('ホットキー「Ctrl + Alt + Space」を登録できませんでした（他のアプリが使用中の可能性があります）');
-  await expect(page.getByTestId('toast')).toContainText('ホットキー「Ctrl + Alt + K」を登録できませんでした（他のアプリが使用中の可能性があります）');
+  await expect(page.getByTestId('toast')).toHaveText('お知らせ');
+  await page.clock.runFor(4_100);
+  await expect(page.getByTestId('toast')).toHaveText('ホットキー「Ctrl + Alt + Space」を登録できませんでした（他のアプリが使用中の可能性があります）');
+  await page.clock.runFor(4_100);
+  await expect(page.getByTestId('toast')).toHaveText('ホットキー「Ctrl + Alt + K」を登録できませんでした（他のアプリが使用中の可能性があります）');
 });
 
 test('edit toggle enters edit mode and done leaves it', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
   await page.getByTestId('edit-toggle').click();
-  await expect(page.getByTestId('toolbar')).toBeVisible();
+  await expect(page.getByTestId('edit-banner')).toBeVisible();
   await page.getByTestId('toolbar-done').click();
-  await expect(page.getByTestId('toolbar')).toBeHidden();
+  await expect(page.getByTestId('edit-banner')).toBeHidden();
 });
 
 test('grid tiles have only slightly rounded corners and narrow gaps', async ({ page }) => {
@@ -81,9 +84,9 @@ test('grid tiles have only slightly rounded corners and narrow gaps', async ({ p
   expect(style.inset).toBeLessThanOrEqual(6);
 });
 
-test('messages wait while the panel is hidden and count down once it is shown', async ({ page }) => {
+test('the startup notice waits while the panel is minimized and the next message is held until it has been seen', async ({ page }) => {
   await page.clock.install();
-  await openPanel(page, { config: configWith([]), notice: '起動時のお知らせ', visible: false });
+  await openPanel(page, { config: configWith([{ id: 'a', hotkey: 'Control+Alt+K' }]), notice: '起動時のお知らせ', visible: false, hotkeyStatus: { panel: true, failedTileIds: ['a'] } });
   await page.clock.runFor(10_000);
   await expect(page.getByTestId('toast')).toHaveText('起動時のお知らせ');
   await emit(page, { type: 'shown' });
@@ -93,6 +96,8 @@ test('messages wait while the panel is hidden and count down once it is shown', 
   await page.clock.runFor(10_000);
   await expect(page.getByTestId('toast')).toHaveText('起動時のお知らせ');
   await emit(page, { type: 'shown' });
-  await page.clock.runFor(4_500);
-  await expect(page.getByTestId('toast')).toHaveCount(0);
+  await page.clock.runFor(3_000);
+  await expect(page.getByTestId('toast')).toHaveText('起動時のお知らせ');
+  await page.clock.runFor(1_500);
+  await expect(page.getByTestId('toast')).toContainText('Ctrl + Alt + K');
 });

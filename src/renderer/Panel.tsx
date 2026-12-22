@@ -25,6 +25,8 @@ interface Props {
   onOpenDialog(id: string): void;
   onGestureChange?(active: boolean): void;
   onDropFiles(files: File[], at: Point): void;
+  /** 絞り込みで外れたタイル（薄く表示し、クリックしても起動しない） */
+  dimmed?: ReadonlySet<string>;
 }
 
 export const pctX = (v: number) => `${(v / GRID_W) * 100}%`;
@@ -172,20 +174,22 @@ export function Panel(props: Props) {
       {tiles.map((t) => {
         const selected = mode === 'edit' && t.id === selectedId;
         const dragging = preview?.tileId === t.id;
+        const dim = mode === 'normal' && !!props.dimmed?.has(t.id);
         return (
           <div
             key={t.id}
-            class={`tile${dragging ? ' tile--dragging' : ''}`}
+            class={`tile${dragging ? ' tile--dragging' : ''}${dim ? ' tile--dim' : ''}`}
             data-testid="tile"
             data-tile-id={t.id}
             data-selected={selected ? 'true' : undefined}
+            data-dim={dim ? 'true' : undefined}
             style={rectStyle(t)}
             onClick={(e) => {
-              if (mode === 'normal' && t.trigger === 'single' && e.detail <= 1) props.onActivate(t);
+              if (mode === 'normal' && !dim && t.trigger === 'single' && e.detail <= 1) props.onActivate(t);
             }}
             onDblClick={() => {
               if (mode === 'normal') {
-                if (t.trigger === 'double') props.onActivate(t);
+                if (!dim && t.trigger === 'double') props.onActivate(t);
               } else {
                 props.onOpenDialog(t.id);
               }

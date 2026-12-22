@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { calls, configWith, emit, enterEdit, lastSaved, lastSavedOrNull, openPanel } from './fixtures';
+import { calls, configWith, enterEdit, lastSaved, lastSavedOrNull, openPanel } from './fixtures';
 
-test('opens from toolbar and from tray event; changes save immediately', async ({ page }) => {
+test('opens from the header settings button in either mode; changes save immediately', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
   await enterEdit(page);
-  await page.getByTestId('toolbar-settings').click();
+  await page.getByTestId('open-settings').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
   await expect(page.getByTestId('settings-hide-on-blur')).toHaveCount(0);
   await expect(page.getByTestId('settings-hide-after-launch')).toHaveCount(0);
@@ -14,13 +14,14 @@ test('opens from toolbar and from tray event; changes save immediately', async (
   expect((await lastSaved(page)).settings).toMatchObject({ launchAtLogin: true, panelSize: 1000 });
   await page.getByTestId('settings-close').click();
   await expect(page.getByTestId('settings-dialog')).toBeHidden();
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('toolbar-done').click();
+  await page.getByTestId('open-settings').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
 });
 
 test('size slider moves in 20px steps between the limits', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   const size = page.getByTestId('settings-size');
   await expect(size).toHaveAttribute('min', '720');
   await expect(size).toHaveAttribute('max', '1600');
@@ -30,7 +31,7 @@ test('size slider moves in 20px steps between the limits', async ({ page }) => {
 
 test('Esc closes the settings dialog', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-close').focus();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings-dialog')).toBeHidden();
@@ -39,7 +40,7 @@ test('Esc closes the settings dialog', async ({ page }) => {
 
 test('panel hotkey must not clash with a tile hotkey', async ({ page }) => {
   await openPanel(page, { config: configWith([{ id: 'a', hotkey: 'Control+Alt+A' }]) });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-hotkey').focus();
   await page.keyboard.press('Control+Alt+A');
   await expect(page.getByTestId('hotkey-error')).toHaveText('ほかで使用中のホットキーです');
@@ -48,7 +49,7 @@ test('panel hotkey must not clash with a tile hotkey', async ({ page }) => {
 
 test('a new panel hotkey is saved; a failed registration is reported', async ({ page }) => {
   await openPanel(page, { config: configWith([]), saveStatus: { panel: false, failedTileIds: [] } });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-hotkey').focus();
   await page.keyboard.press('Control+Alt+P');
   await expect(page.getByTestId('settings-hotkey')).toHaveValue('Ctrl + Alt + P');
@@ -58,7 +59,7 @@ test('a new panel hotkey is saved; a failed registration is reported', async ({ 
 
 test('the panel hotkey cannot be cleared', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await expect(page.getByTestId('hotkey-clear')).toHaveCount(0);
   await page.getByTestId('settings-hotkey').focus();
   await page.keyboard.press('Backspace');
@@ -69,7 +70,7 @@ test('the panel hotkey cannot be cleared', async ({ page }) => {
 test('import replaces the layout and reports dropped tiles', async ({ page }) => {
   const imported = configWith([{ id: 'z', x: 40, y: 40, w: 10, h: 10, label: 'インポート' }]);
   await openPanel(page, { config: configWith([{ id: 'a' }]), importResult: { ok: true, config: imported, dropped: 2 } });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-import').click();
   await expect(page.getByTestId('toast')).toHaveText('読み込みました（2件の不正なグリッドを除外）');
   await expect(page.locator('[data-tile-id="z"]')).toBeVisible();
@@ -80,7 +81,7 @@ test('import replaces the layout and reports dropped tiles', async ({ page }) =>
 test('a clean import says so', async ({ page }) => {
   const imported = configWith([{ id: 'z' }], { panelSize: 480 });
   await openPanel(page, { config: configWith([{ id: 'a' }]), importResult: { ok: true, config: imported, dropped: 0 } });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-import').click();
   await expect(page.getByTestId('toast')).toHaveText('読み込みました');
   await expect(page.getByTestId('settings-size-value')).toHaveText('480px');
@@ -88,7 +89,7 @@ test('a clean import says so', async ({ page }) => {
 
 test('failed import keeps the current layout', async ({ page }) => {
   await openPanel(page, { config: configWith([{ id: 'a' }]), importResult: { ok: false, error: 'JSONとして読み込めません' } });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-import').click();
   await expect(page.getByTestId('toast')).toHaveText('読み込めませんでした: JSONとして読み込めません');
   await expect(page.locator('[data-tile-id="a"]')).toBeVisible();
@@ -97,7 +98,7 @@ test('failed import keeps the current layout', async ({ page }) => {
 
 test('cancelled import does nothing; export calls the API and confirms', async ({ page }) => {
   await openPanel(page, { config: configWith([{ id: 'a' }]), importResult: null });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-import').click();
   await expect.poll(() => calls(page, 'importConfig')).toHaveLength(1);
   await expect(page.getByTestId('toast')).toHaveCount(0);
@@ -109,13 +110,13 @@ test('cancelled import does nothing; export calls the API and confirms', async (
 
 test('cancelled export says nothing; a failed export is reported', async ({ page }) => {
   await openPanel(page, { config: configWith([]), exportResult: false });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-export').click();
   await expect.poll(() => calls(page, 'exportConfig')).toHaveLength(1);
   await expect(page.getByTestId('toast')).toHaveCount(0);
 
   await openPanel(page, { config: configWith([]), exportResult: 'error' });
-  await emit(page, { type: 'open-settings' });
+  await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-export').click();
   await expect(page.getByTestId('toast')).toHaveText('書き出せませんでした');
 });

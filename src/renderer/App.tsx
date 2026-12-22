@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
-import { FOOTER_H, GRID_PAD, HEADER_H, type Config, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
+import { findAddSpot, findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
+import type { SystemStats } from '../shared/stats';
+import { firstMatch, inCategory, matchesQuery, type Category } from '../shared/tileInfo';
+import { GRID_PAD, type Config, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
 import { api } from './api';
+import { Header } from './Header';
 import { labelFromPath, NEW_TILE_LABEL } from './labels';
 import { hotkeyFailMessage, launchFailMessage } from './messages';
 import { Panel, type Mode } from './Panel';
 import { SettingsDialog } from './SettingsDialog';
-import { Sym } from './Sym';
+import { StatusBar } from './StatusBar';
+import { EMPTY_STATUS, MIN_SHOW_MS, pushStatus, tickStatus, type StatusMsg, type StatusState } from './statusQueue';
 import { TileDialog } from './TileDialog';
-import { Toast } from './Toast';
-import { Toolbar } from './Toolbar';
+import { useTileInfos } from './tileInfoCache';
 
 const DROP_TILE_SIZE = 6;
+const STATS_INTERVAL_MS = 2000;
 
 type MatchStage = null | { kind: 'pick-ref' } | { kind: 'pick-mode'; refId: string };
 
@@ -20,13 +24,18 @@ const MATCH_FAIL = {
   'out-of-bounds': 'パネルからはみ出すため、サイズを合わせられません',
 } as const;
 
+const NO_SPACE = '空いている場所がありません。配置を編集で場所を空けてください';
+
+const info = (text: string): StatusMsg => ({ text, error: false });
+const fail = (text: string): StatusMsg => ({ text, error: true });
+
 /** 登録できなかったホットキーの知らせ */
-function hotkeyFailures(config: Config, status: HotkeyStatus): string[] {
-  const msgs: string[] = [];
-  if (!status.panel) msgs.push(hotkeyFailMessage(config.settings.panelHotkey));
+function hotkeyFailures(config: Config, status: HotkeyStatus): StatusMsg[] {
+  const msgs: StatusMsg[] = [];
+  if (!status.panel) msgs.push(fail(hotkeyFailMessage(config.settings.panelHotkey)));
   for (const id of status.failedTileIds) {
     const hk = config.tiles.find((t) => t.id === id)?.hotkey;
-    if (hk) msgs.push(hotkeyFailMessage(hk));
+    if (hk) msgs.push(fail(hotkeyFailMessage(hk)));
   }
   return msgs;
 }
@@ -40,23 +49,36 @@ function newId(): string {
 export function App() {
   const [config, setConfig] = useState<Config | null>(null);
   const [mode, setMode] = useState<Mode>('normal');
-  const [messages, setMessages] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialogTileId, setDialogTileId] = useState<string | null>(null);
+  /** 「追加」やドラッグで作ったばかりで、まだ登録していないグリッド。登録をキャンセルしたら消す */
+  const [pendingNewId, setPendingNewId] = useState<string | null>(null);
   const [gesture, setGesture] = useState(false);
   const [match, setMatch] = useState<MatchStage>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [panelVisible, setPanelVisible] = useState(false);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<Category>('all');
+  const [stats, setStats] = useState<SystemStats | null>(null);
+  const [status, setStatus] = useState<StatusState>(EMPTY_STATUS);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const toast = useCallback((...msgs: string[]) => setMessages((m) => [...m, ...msgs]), []);
+  const visibleRef = useRef(panelVisible);
+  visibleRef.current = panelVisible;
+
+  const say = useCallback((...msgs: StatusMsg[]) => {
+    setStatus((s) => pushStatus(s, msgs, Date.now(), visibleRef.current));
+  }, []);
 
   const changeMode = useCallback((m: Mode) => {
-    setMode((cur) => {
-      return m;
-    });
-    if (m === 'normal') {
-      setSelectedId(null);
-      setMatch(null);
+    setMode(m);
+    setSelectedId(null);
+    setMatch(null);
+    if (m === 'edit') {
+      // 編集モードに入ると絞り込みは解除する
+      setQuery('');
+      setCategory('all');
+      searchRef.current?.blur();
     }
   }, []);
 
@@ -67,46 +89,110 @@ export function App() {
       try {
         return await api.saveConfig(next);
       } catch {
-        toast('設定を保存できませんでした');
+        say(fail('設定を保存できませんでした'));
         return null;
       }
     },
-    [toast],
+    [say],
   );
 
   useEffect(() => {
     api.getState().then(({ config, notice, hotkeyStatus, visible }) => {
       setConfig(config);
       setPanelVisible(visible);
-      const msgs = [...(notice ? [notice] : []), ...hotkeyFailures(config, hotkeyStatus)];
-      if (msgs.length) toast(...msgs);
+      visibleRef.current = visible;
+      say(...(notice ? [info(notice)] : []), ...hotkeyFailures(config, hotkeyStatus));
     });
     return api.onEvent((e) => {
       if (e.type === 'shown') setPanelVisible(true);
       if (e.type === 'hidden') setPanelVisible(false);
-      if (e.type === 'enter-edit') changeMode('edit');
-      if (e.type === 'open-settings') {
-        setDialogTileId(null);
-        setSettingsOpen(true);
-      }
     });
   }, []);
 
+  // メッセージ: 見えている間に MIN_SHOW_MS 経ったら次へ
+  useEffect(() => {
+    const now = Date.now();
+    const next = tickStatus(status, now, panelVisible);
+    if (next !== status) {
+      setStatus(next);
+      return;
+    }
+    if (!status.current || status.queue.length === 0 || status.shownAt === null) return;
+    const t = setTimeout(
+      () => setStatus((s) => tickStatus(s, Date.now(), visibleRef.current)),
+      Math.max(0, status.shownAt + MIN_SHOW_MS - now),
+    );
+    return () => clearTimeout(t);
+  }, [status, panelVisible]);
+
+  // CPU・メモリ: 2 秒ごと。最小化中は止める
+  useEffect(() => {
+    if (!panelVisible) return;
+    let alive = true;
+    const load = () =>
+      api.getStats().then(
+        (s) => alive && setStats(s),
+        () => undefined,
+      );
+    void load();
+    const t = setInterval(load, STATS_INTERVAL_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [panelVisible]);
+
+  const infoOf = useTileInfos(config?.tiles.map((t) => t.target) ?? []);
+
+  /** 絞り込みに当てはまるか（編集モードでは絞り込まない） */
+  const matches = (t: Tile) =>
+    mode === 'edit' || (inCategory(t, category, infoOf(t.target)?.isDir ?? null) && matchesQuery(t, query));
+
+  const activate = async (tile: Tile) => {
+    if (!tile.target) return;
+    const res = await api.launch(tile.id);
+    if (res.ok) say(info(`${tile.label || 'グリッド'}を起動しました`));
+    else say(fail(launchFailMessage(res.error)));
+  };
+
+  /** 登録ダイアログを閉じる。作ったばかりで未登録のグリッドなら消す */
+  const closeDialog = () => {
+    const id = dialogTileId;
+    setDialogTileId(null);
+    if (id && id === pendingNewId && config) {
+      setPendingNewId(null);
+      setSelectedId((s) => (s === id ? null : s));
+      void commit({ ...config, tiles: config.tiles.filter((t) => t.id !== id) });
+    }
+  };
+
   // キー操作は描画直後に来ることがあるので、常に最新の状態を見る
-  const live = useRef({ mode, dialogTileId, match, settingsOpen });
-  live.current = { mode, dialogTileId, match, settingsOpen };
+  const live = useRef({ mode, dialogTileId, match, settingsOpen, query, closeDialog });
+  live.current = { mode, dialogTileId, match, settingsOpen, query, closeDialog };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // 日本語入力の変換を取り消す Esc は、ダイアログやパネルを閉じる操作にしない
+      // 日本語入力の変換中のキーは、パネルの操作にしない
       if (e.isComposing || e.keyCode === 229) return;
-      const { mode, dialogTileId, match, settingsOpen } = live.current;
-      if (dialogTileId) setDialogTileId(null);
+      const { mode, dialogTileId, match, settingsOpen, query, closeDialog } = live.current;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        if (dialogTileId || settingsOpen || mode === 'edit') return;
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+      if (e.key !== 'Escape') return;
+      const inSearch = document.activeElement === searchRef.current;
+      if (dialogTileId) closeDialog();
       else if (settingsOpen) setSettingsOpen(false);
       else if (match) setMatch(null);
-      // 通常モードの Esc では何もしない（パネルは常に表示する）
-      else if (mode === 'edit') setSelectedId(null);
+      else if (inSearch || query) {
+        // 文字があれば消し、空なら検索欄から抜ける
+        if (query) setQuery('');
+        else searchRef.current?.blur();
+      } else if (mode === 'edit') setSelectedId(null);
+      // 通常モードでほかに何もなければ何もしない（パネルは常に表示する）
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -123,19 +209,33 @@ export function App() {
     };
   }, []);
 
-  if (!config) return <div class="panel" data-testid="panel" />;
+  if (!config) return <div class="app" />;
 
-  const activate = async (tile: Tile) => {
-    if (!tile.target) return;
-    const res = await api.launch(tile.id);
-    if (!res.ok) toast(launchFailMessage(res.error));
-  };
+  const dimmed = new Set(config.tiles.filter((t) => !matches(t)).map((t) => t.id));
+  const count = config.tiles.length - dimmed.size;
 
-  const createTile = (rect: Rect) => {
+  /** 新しいグリッドを置いて登録ダイアログを開く（登録をキャンセルしたら消える） */
+  const startNewTile = (rect: Rect) => {
     const tile: Tile = { id: newId(), ...rect, label: NEW_TILE_LABEL, trigger: 'double', hotkey: null, target: null };
     void commit({ ...config, tiles: [...config.tiles, tile] });
     setSelectedId(tile.id);
+    setPendingNewId(tile.id);
     setDialogTileId(tile.id);
+  };
+
+  const addTile = () => {
+    const rect = findAddSpot(config.tiles);
+    if (!rect) {
+      say(fail(NO_SPACE));
+      return;
+    }
+    setSettingsOpen(false);
+    startNewTile(rect);
+  };
+
+  const searchEnter = () => {
+    const hit = firstMatch(config.tiles, (t) => t.target !== null && matches(t));
+    if (hit) void activate(hit);
   };
 
   const changeRect = (id: string, rect: Rect) => {
@@ -151,14 +251,14 @@ export function App() {
     setSelectedId(id);
   };
 
-  const applyMatch = (mode: MatchMode) => {
+  const applyMatch = (m: MatchMode) => {
     const target = config.tiles.find((t) => t.id === selectedId);
     const ref = match?.kind === 'pick-mode' ? config.tiles.find((t) => t.id === match.refId) : undefined;
     setMatch(null);
     if (!target || !ref) return;
-    const r = matchSize(target, ref, mode, config.tiles);
+    const r = matchSize(target, ref, m, config.tiles);
     if (r.ok) changeRect(target.id, r.rect);
-    else toast(MATCH_FAIL[r.reason]);
+    else say(fail(MATCH_FAIL[r.reason]));
   };
 
   const deleteSelected = () => {
@@ -174,7 +274,7 @@ export function App() {
       if (!path) continue;
       const rect = findFreeSpot(DROP_TILE_SIZE, DROP_TILE_SIZE, tiles, i === 0 ? at : undefined);
       if (!rect) {
-        toast('空きがないためグリッドを追加できません');
+        say(fail('空きがないためグリッドを追加できません'));
         break;
       }
       const tile: Tile = { id: newId(), ...rect, label: labelFromPath(path), trigger: 'double', hotkey: null, target: { kind: 'path', path } };
@@ -186,15 +286,15 @@ export function App() {
   const dialogTile = config.tiles.find((t) => t.id === dialogTileId) ?? null;
 
   const changeSettings = async (patch: Partial<Settings>) => {
-    const status = await commit({ ...config, settings: { ...config.settings, ...patch } });
-    if (patch.panelHotkey && status && !status.panel) toast(hotkeyFailMessage(patch.panelHotkey));
+    const st = await commit({ ...config, settings: { ...config.settings, ...patch } });
+    if (patch.panelHotkey && st && !st.panel) say(fail(hotkeyFailMessage(patch.panelHotkey)));
   };
 
   const exportConfig = async () => {
     try {
-      if (await api.exportConfig()) toast('書き出しました');
+      if (await api.exportConfig()) say(info('書き出しました'));
     } catch {
-      toast('書き出せませんでした');
+      say(fail('書き出せませんでした'));
     }
   };
 
@@ -203,88 +303,90 @@ export function App() {
     try {
       r = await api.importConfig();
     } catch {
-      toast('読み込めませんでした');
+      say(fail('読み込めませんでした'));
       return;
     }
     if (!r) return; // ファイルを選ばなかった
     if (!r.ok) {
-      toast(`読み込めませんでした: ${r.error}`);
+      say(fail(`読み込めませんでした: ${r.error}`));
       return;
     }
     setSelectedId(null);
     setMatch(null);
-    const status = await commit(r.config);
-    toast(r.dropped ? `読み込みました（${r.dropped}件の不正なグリッドを除外）` : '読み込みました', ...(status ? hotkeyFailures(r.config, status) : []));
+    setPendingNewId(null);
+    const st = await commit(r.config);
+    say(info(r.dropped ? `読み込みました（${r.dropped}件の不正なグリッドを除外）` : '読み込みました'), ...(st ? hotkeyFailures(r.config, st) : []));
   };
 
   const saveTile = async (next: Tile) => {
     setDialogTileId(null);
-    const status = await commit({ ...config, tiles: config.tiles.map((t) => (t.id === next.id ? next : t)) });
-    if (next.hotkey && status?.failedTileIds.includes(next.id)) toast(hotkeyFailMessage(next.hotkey));
+    if (next.id === pendingNewId) setPendingNewId(null);
+    const st = await commit({ ...config, tiles: config.tiles.map((t) => (t.id === next.id ? next : t)) });
+    if (next.hotkey && st?.failedTileIds.includes(next.id)) say(fail(hotkeyFailMessage(next.hotkey)));
   };
 
   return (
     <div class={`app${gesture ? ' app--gesture' : ''}`}>
-      <header class="header" style={{ height: `${HEADER_H}px`, padding: '24px 24px 0' }}>
-        <div class="brand" data-testid="brand">
-          <div class="brand-mark">
-            <Sym name="apps" size={22} />
-          </div>
-          <div>
-            <div class="brand-name">MY PANEL</div>
-            <div class="brand-sub">デスクトップランチャー</div>
-          </div>
-        </div>
-      </header>
-      <main class="grid-area" style={{ padding: `${GRID_PAD}px` }}>
-      <Panel
-        tiles={config.tiles}
+      <Header
         mode={mode}
-        selectedId={selectedId}
-        onActivate={activate}
-        onSelect={select}
-        onCreate={createTile}
-        onChangeRect={changeRect}
-        onOpenDialog={(id) => {
-          setSelectedId(id);
-          setDialogTileId(id);
+        alwaysOnTop={config.settings.alwaysOnTop}
+        query={query}
+        category={category}
+        count={count}
+        hasSelection={!!selectedId}
+        searchRef={searchRef}
+        onQuery={setQuery}
+        onSearchEnter={searchEnter}
+        onCategory={setCategory}
+        onToggleEdit={() => changeMode(mode === 'edit' ? 'normal' : 'edit')}
+        onAdd={addTile}
+        onTogglePin={() => void changeSettings({ alwaysOnTop: !config.settings.alwaysOnTop })}
+        onSettings={() => {
+          setDialogTileId(null);
+          setSettingsOpen(true);
         }}
-        onGestureChange={setGesture}
-        onDropFiles={dropFiles}
+        onMinimize={() => api.minimize()}
+        onClose={() => api.close()}
+        onMatch={() => setMatch({ kind: 'pick-ref' })}
+        onDelete={deleteSelected}
       />
-      </main>
-      <footer class="statusbar" style={{ height: `${FOOTER_H}px` }} />
-      {mode === 'normal' ? (
-        <button type="button" class="edit-toggle" data-testid="edit-toggle" title="編集モード" onClick={() => changeMode('edit')}>
-          ✎
-        </button>
-      ) : (
-        <Toolbar
-          hasSelection={!!selectedId}
-          onDone={() => changeMode('normal')}
-          onMatch={() => setMatch({ kind: 'pick-ref' })}
-          onDelete={deleteSelected}
-          onSettings={() => setSettingsOpen(true)}
+      <main class="grid-area" style={{ padding: `${GRID_PAD}px` }}>
+        <Panel
+          tiles={config.tiles}
+          mode={mode}
+          selectedId={selectedId}
+          dimmed={dimmed}
+          onActivate={activate}
+          onSelect={select}
+          onCreate={startNewTile}
+          onChangeRect={changeRect}
+          onOpenDialog={(id) => {
+            setSelectedId(id);
+            setDialogTileId(id);
+          }}
+          onGestureChange={setGesture}
+          onDropFiles={dropFiles}
         />
-      )}
-      {match?.kind === 'pick-ref' && (
-        <div class="match-hint" data-testid="match-hint">
-          基準にするグリッドをクリック（Esc で取り消し）
-        </div>
-      )}
-      {match?.kind === 'pick-mode' && (
-        <div class="match-menu" role="menu" aria-label="サイズの合わせ方">
-          <button type="button" data-testid="match-mode-both" onClick={() => applyMatch('both')}>
-            幅と高さ
-          </button>
-          <button type="button" data-testid="match-mode-width" onClick={() => applyMatch('width')}>
-            幅だけ
-          </button>
-          <button type="button" data-testid="match-mode-height" onClick={() => applyMatch('height')}>
-            高さだけ
-          </button>
-        </div>
-      )}
+        {match?.kind === 'pick-ref' && (
+          <div class="match-hint" data-testid="match-hint">
+            基準にするグリッドをクリック（Esc で取り消し）
+          </div>
+        )}
+        {match?.kind === 'pick-mode' && (
+          <div class="match-menu" role="menu" aria-label="サイズの合わせ方">
+            <button type="button" data-testid="match-mode-both" onClick={() => applyMatch('both')}>
+              幅と高さ
+            </button>
+            <button type="button" data-testid="match-mode-width" onClick={() => applyMatch('width')}>
+              幅だけ
+            </button>
+            <button type="button" data-testid="match-mode-height" onClick={() => applyMatch('height')}>
+              高さだけ
+            </button>
+          </div>
+        )}
+      </main>
+      <StatusBar stats={stats} message={status.current} panelHotkey={config.settings.panelHotkey} />
       {dialogTile && (
         <TileDialog
           key={dialogTile.id}
@@ -293,7 +395,7 @@ export function App() {
             config.settings.panelHotkey,
             ...config.tiles.flatMap((t) => (t.id !== dialogTile.id && t.hotkey ? [t.hotkey] : [])),
           ]}
-          onCancel={() => setDialogTileId(null)}
+          onCancel={closeDialog}
           onSave={saveTile}
         />
       )}
@@ -306,7 +408,6 @@ export function App() {
           onClose={() => setSettingsOpen(false)}
         />
       )}
-      <Toast messages={messages} active={panelVisible} onDone={() => setMessages([])} />
     </div>
   );
 }
