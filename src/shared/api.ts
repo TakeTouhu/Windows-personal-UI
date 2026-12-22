@@ -1,3 +1,4 @@
+import type { SystemStats } from './stats';
 import type { TargetInfo } from './tileInfo';
 import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from './types';
 
@@ -18,6 +19,8 @@ export interface PanelApi {
   getState(): Promise<AppState>;
   saveConfig(config: Config): Promise<HotkeyStatus>;
   launch(tileId: string): Promise<LaunchResult>;
+  /** CPU とメモリの使用量（CPU は前回の呼び出しからの使用率） */
+  getStats(): Promise<SystemStats>;
   /** パネルのウィンドウを最小化する（タスクバーから戻せる） */
   minimize(): void;
   /** アプリを終了する */

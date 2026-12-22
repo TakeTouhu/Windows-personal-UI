@@ -10,6 +10,7 @@ const api: PanelApi = {
   close: () => ipcRenderer.send(IPC.close),
   listInstalledApps: () => ipcRenderer.invoke(IPC.listApps),
   getTileInfo: (target) => ipcRenderer.invoke(IPC.getTileInfo, target),
+  getStats: () => ipcRenderer.invoke(IPC.getStats),
   pickPath: (kind) => ipcRenderer.invoke(IPC.pickPath, kind),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   exportConfig: () => ipcRenderer.invoke(IPC.exportConfig),

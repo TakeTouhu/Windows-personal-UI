@@ -2,6 +2,7 @@ import { app, dialog, ipcMain, type BrowserWindow } from 'electron';
 import type { AppState, ImportResult } from '../shared/api';
 import { parseConfig } from '../shared/config';
 import { IPC } from '../shared/ipc';
+import type { SystemStats } from '../shared/stats';
 import type { TargetInfo } from '../shared/tileInfo';
 import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from '../shared/types';
 import type { PanelController } from './panelWindow';
@@ -16,6 +17,7 @@ export interface IpcContext {
   launchTile(id: string): Promise<LaunchResult>;
   listApps(): Promise<InstalledApp[]>;
   tileInfo(target: Target): Promise<TargetInfo>;
+  getStats(): SystemStats;
   suspendHotkeys(suspend: boolean): void;
   /** 読み込むファイルを確かめ、置き換える前の設定の写しを残す */
   prepareImport(file: string): ImportResult;
@@ -37,6 +39,7 @@ export function registerIpc(ctx: IpcContext): void {
   ipcMain.on(IPC.suspendHotkeys, (_e, suspend: boolean) => ctx.suspendHotkeys(!!suspend));
   ipcMain.handle(IPC.listApps, () => ctx.listApps());
   ipcMain.handle(IPC.getTileInfo, (_e, target: Target) => ctx.tileInfo(target));
+  ipcMain.handle(IPC.getStats, () => ctx.getStats());
 
   ipcMain.handle(IPC.pickPath, async (_e, kind: 'file' | 'folder') => {
     const r = await dialog.showOpenDialog(ctx.win, { properties: [kind === 'folder' ? 'openDirectory' : 'openFile'] });

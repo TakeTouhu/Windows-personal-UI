@@ -12,6 +12,7 @@ import { loginItemPath } from './loginItem';
 import { createPanelWindow, PanelController } from './panelWindow';
 import { keepMainPosition } from '../shared/windowFit';
 import { ConfigStore } from './store';
+import { createStatsSampler } from './systemStats';
 import { spawnDetached } from './spawnDetached';
 import { focusExistingWindow } from './win/focusWindow';
 import { listInstalledApps } from './win/installedApps';
@@ -130,6 +131,7 @@ function start(): void {
       return appsPromise;
     },
     tileInfo,
+    getStats: createStatsSampler(),
     prepareImport: (file) => store.prepareImport(file),
     suspendHotkeys: (suspend) => {
       if (suspend) globalShortcut.unregisterAll();

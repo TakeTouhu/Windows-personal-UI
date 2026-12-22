@@ -6,6 +6,7 @@ export const IPC = {
   close: 'panel:close',
   listApps: 'panel:list-apps',
   getTileInfo: 'panel:get-tile-info',
+  getStats: 'panel:get-stats',
   pickPath: 'panel:pick-path',
   exportConfig: 'panel:export',
   importConfig: 'panel:import',

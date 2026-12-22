@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ImportResult, PanelApi, PanelEvent } from '../../src/shared/api';
+import type { SystemStats } from '../../src/shared/stats';
 import type { TargetInfo } from '../../src/shared/tileInfo';
 import { DEFAULT_SETTINGS, type Config, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
 
@@ -18,6 +19,8 @@ export interface MockOptions {
   visible?: boolean;
   /** 'error' なら書き出しが失敗する（本体側の例外） */
   exportResult?: boolean | 'error';
+  /** getStats の答え */
+  stats?: SystemStats;
   /** getTileInfo の答え。キーは JSON.stringify(target) */
   tileInfo?: Record<string, TargetInfo>;
 }
@@ -51,6 +54,10 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
       listInstalledApps: async () => {
         rec('listInstalledApps', []);
         return o.apps ?? [];
+      },
+      getStats: async () => {
+        rec('getStats', []);
+        return o.stats ?? { cpu: 12, memUsed: 8 * 1024 ** 3, memTotal: 16 * 1024 ** 3 };
       },
       getTileInfo: async (t: unknown) => {
         rec('getTileInfo', [t]);
