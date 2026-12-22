@@ -87,7 +87,8 @@ test('閉じるボタンの操作でアプリが終了する', async () => {
   const win = await app.firstWindow();
   await expect(win.getByTestId('tile')).toHaveCount(5);
   const exited = new Promise((r) => app.process().once('exit', r));
-  await win.evaluate(() => window.panelApi.close());
+  // 上の帯の「×」。押した直後にウィンドウが閉じるので、クリックの完了は待たない
+  await win.getByTestId('window-close').click({ noWaitAfter: true }).catch(() => undefined);
   await exited;
 });
 
@@ -110,7 +111,35 @@ test('サインイン時の起動（--startup）でもパネルは見え、設�
   const app = await launchApp(['--startup']);
   const win = await app.firstWindow();
   await expect(win.getByTestId('tile')).toHaveCount(5);
-  expect((await winState(app)).visible).toBe(true);
+  // 表示は最初の描画のあと（ready-to-show）なので、少し待つ
+  await expect.poll(async () => (await winState(app)).visible).toBe(true);
   await expect(win.getByTestId('toast')).toContainText('設定ファイルを読み込めなかったため');
+  await app.close();
+});
+
+test('新しい画面が実際のアプリで動く: 上の帯・下の帯・CPU・種類ラベル・同梱フォント・最小化ボタン', async () => {
+  // 起動直後の「見えているか」の問い合わせが表示より先でも、表示されたことが画面に伝わり、CPU などの更新が始まる
+  const app = await launchApp();
+  const win = await app.firstWindow();
+  await expect(win.getByTestId('tile')).toHaveCount(5);
+  await expect(win.getByTestId('brand')).toContainText('MY PANEL');
+  await expect(win.getByTestId('search-input')).toBeVisible();
+  await expect(win.getByTestId('panel-hotkey')).toHaveText('Ctrl + Alt + Space');
+  // 本体が計算した CPU とメモリ（最初は CPU が -- のこともある）
+  await expect(win.getByTestId('stats')).toContainText(/CPU (\d+|--)% · RAM \d+\.\d \/ \d+ GB/, { timeout: 3000 });
+  await expect(win.locator('[data-tile-id] [data-testid=tile-kind]').first()).toBeVisible();
+  expect(await win.locator('[data-testid=tile-kind]').allTextContents()).toEqual(['SYS', 'DIR', 'DIR', 'APP', 'SYS']);
+  // 同梱フォントが CSP の下で読み込めている
+  const fonts = await win.evaluate(() =>
+    Promise.all(['12px "Instrument Sans"', '20px "Material Symbols Outlined"'].map((f) => document.fonts.load(f).then((x) => x.length))),
+  );
+  expect(fonts).toEqual([1, 1]);
+  // 上の帯の「—」で最小化し、2 回目の起動で戻る
+  await win.getByTestId('window-minimize').click();
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())).toBe(true);
+  await app.evaluate(({ app }) => {
+    app.emit('second-instance', {}, [], '');
+  });
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())).toBe(false);
   await app.close();
 });

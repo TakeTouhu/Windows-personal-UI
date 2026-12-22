@@ -51,6 +51,9 @@ export class PanelController {
   private applying = false;
 
   constructor(private readonly win: BrowserWindow) {
+    // 画面は起動時にまだ隠れている状態を受け取ることがあるので、最初に表示したときも知らせる
+    win.on('show', () => this.send({ type: 'shown' }));
+    win.on('hide', () => this.send({ type: 'hidden' }));
     win.on('minimize', () => this.send({ type: 'hidden' }));
     win.on('restore', () => this.send({ type: 'shown' }));
   }

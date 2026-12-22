@@ -181,6 +181,7 @@ test('最小化・閉じる・設定のボタンが本体の API を呼ぶ', asy
 test('下の帯に CPU・メモリとパネル用ホットキー（Ctrl + Alt + Space）が出る', async ({ page }) => {
   await openPanel(page, { config: configWith([]), stats: { cpu: 18, memUsed: 11.4 * 1024 ** 3, memTotal: 32 * 1024 ** 3 } });
   await expect(page.getByTestId('stats')).toHaveText('CPU 18% · RAM 11.4 / 32 GB');
+  await expect(page.locator('.statusbar .sym').first()).toHaveText('memory');
   await expect(page.getByTestId('panel-hotkey')).toHaveText('Ctrl + Alt + Space');
   await expect(page.getByTestId('toast')).toHaveCount(0);
   await expect(page.getByTestId('status-hint')).toHaveText('グリッドをダブルクリックで起動');

@@ -2,6 +2,7 @@ import { formatStats, type SystemStats } from '../shared/stats';
 import { formatHotkey } from '../shared/tileInfo';
 import { FOOTER_H } from '../shared/types';
 import type { StatusMsg } from './statusQueue';
+import { Sym } from './Sym';
 
 interface Props {
   stats: SystemStats | null;
@@ -13,6 +14,7 @@ interface Props {
 export function StatusBar({ stats, message, panelHotkey }: Props) {
   return (
     <footer class="statusbar" style={{ height: `${FOOTER_H}px` }}>
+      <Sym name="memory" size={18} class="stats-icon" />
       <span class="stats" data-testid="stats">
         {stats ? formatStats(stats) : 'CPU --% · RAM -- / -- GB'}
       </span>

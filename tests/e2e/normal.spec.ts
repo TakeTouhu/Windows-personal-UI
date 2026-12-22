@@ -79,9 +79,9 @@ test('grid tiles have only slightly rounded corners and narrow gaps', async ({ p
     const tile = getComputedStyle(el.parentElement!);
     return { radius: parseFloat(cs.borderTopLeftRadius), inset: parseFloat(tile.paddingLeft) };
   });
-  // 角の丸みは控えめに（6px）、タイル同士のすき間は 12px
+  // 角の丸みは控えめに（6px）、タイル同士のすき間は参考 UI と同じ 16px
   expect(style.radius).toBeLessThanOrEqual(6);
-  expect(style.inset).toBeLessThanOrEqual(6);
+  expect(style.inset).toBe(8);
 });
 
 test('the startup notice waits while the panel is minimized and the next message is held until it has been seen', async ({ page }) => {

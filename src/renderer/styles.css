@@ -210,6 +210,7 @@ button:disabled { cursor: default; }
 }
 
 .stats { white-space: nowrap; }
+.stats-icon { color: var(--c-sub); margin-right: -8px; }
 .status-spacer { flex: 1; }
 .status-msg, .status-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-body); font-size: 12px; }
 .status-msg { color: var(--c-text); font-weight: 500; }
@@ -246,7 +247,7 @@ button:disabled { cursor: default; }
 }
 
 /* タイル */
-.tile { position: absolute; padding: 6px; }
+.tile { position: absolute; padding: 8px; }
 .tile-body {
   position: relative;
   width: 100%;
@@ -350,8 +351,8 @@ button:disabled { cursor: default; }
 /* 選択中のグリッドの大きさの切り替え（右上） */
 .quick-sizes {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 16px;
+  right: 16px;
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -386,14 +387,14 @@ button:disabled { cursor: default; }
   border: 2px solid var(--c-strong);
   z-index: 5;
 }
-.handle--n { left: 50%; top: 6px; cursor: ns-resize; }
-.handle--s { left: 50%; top: calc(100% - 6px); cursor: ns-resize; }
-.handle--e { left: calc(100% - 6px); top: 50%; cursor: ew-resize; }
-.handle--w { left: 6px; top: 50%; cursor: ew-resize; }
-.handle--ne { left: calc(100% - 6px); top: 6px; cursor: nesw-resize; }
-.handle--nw { left: 6px; top: 6px; cursor: nwse-resize; }
-.handle--se { left: calc(100% - 6px); top: calc(100% - 6px); cursor: nwse-resize; }
-.handle--sw { left: 6px; top: calc(100% - 6px); cursor: nesw-resize; }
+.handle--n { left: 50%; top: 8px; cursor: ns-resize; }
+.handle--s { left: 50%; top: calc(100% - 8px); cursor: ns-resize; }
+.handle--e { left: calc(100% - 8px); top: 50%; cursor: ew-resize; }
+.handle--w { left: 8px; top: 50%; cursor: ew-resize; }
+.handle--ne { left: calc(100% - 8px); top: 8px; cursor: nesw-resize; }
+.handle--nw { left: 8px; top: 8px; cursor: nwse-resize; }
+.handle--se { left: calc(100% - 8px); top: calc(100% - 8px); cursor: nwse-resize; }
+.handle--sw { left: 8px; top: calc(100% - 8px); cursor: nesw-resize; }
 .ghost {
   position: absolute;
   border-radius: var(--r-tile);
