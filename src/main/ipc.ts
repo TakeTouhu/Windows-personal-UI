@@ -2,6 +2,7 @@ import { dialog, ipcMain, type BrowserWindow } from 'electron';
 import type { AppState, ImportResult } from '../shared/api';
 import { parseConfig } from '../shared/config';
 import { IPC } from '../shared/ipc';
+import type { TargetInfo } from '../shared/tileInfo';
 import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from '../shared/types';
 import type { PanelController } from './panelWindow';
 import { writeConfigFile } from './store';
@@ -14,7 +15,7 @@ export interface IpcContext {
   applyConfig(config: Config): HotkeyStatus;
   launchTile(id: string): Promise<LaunchResult>;
   listApps(): Promise<InstalledApp[]>;
-  iconFor(target: Target): Promise<string | null>;
+  tileInfo(target: Target): Promise<TargetInfo>;
   suspendHotkeys(suspend: boolean): void;
   /** 読み込むファイルを確かめ、置き換える前の設定の写しを残す */
   prepareImport(file: string): ImportResult;
@@ -35,7 +36,7 @@ export function registerIpc(ctx: IpcContext): void {
   ipcMain.on(IPC.setEditing, (_e, editing: boolean) => ctx.panel.setEditing(!!editing));
   ipcMain.on(IPC.suspendHotkeys, (_e, suspend: boolean) => ctx.suspendHotkeys(!!suspend));
   ipcMain.handle(IPC.listApps, () => ctx.listApps());
-  ipcMain.handle(IPC.getIcon, (_e, target: Target) => ctx.iconFor(target));
+  ipcMain.handle(IPC.getTileInfo, (_e, target: Target) => ctx.tileInfo(target));
 
   ipcMain.handle(IPC.pickPath, (_e, kind: 'file' | 'folder') =>
     ctx.panel.withDialog(async () => {

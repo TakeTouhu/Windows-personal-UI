@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { findPreset } from '../shared/presets';
+import type { TargetInfo } from '../shared/tileInfo';
 import type { Target, Tile } from '../shared/types';
 import { api } from './api';
 
@@ -9,7 +10,10 @@ function loadIcon(target: Target): Promise<string | null> {
   const key = JSON.stringify(target);
   let p = iconCache.get(key);
   if (!p) {
-    p = api.getIcon(target).catch(() => null);
+    p = api
+      .getTileInfo(target)
+      .then((i: TargetInfo) => i.icon)
+      .catch(() => null);
     iconCache.set(key, p);
   }
   return p;
@@ -19,7 +23,7 @@ function useIcon(target: Target | null): string | null {
   const [icon, setIcon] = useState<string | null>(null);
   useEffect(() => {
     setIcon(null);
-    if (!target || target.kind === 'system') return;
+    if (!target) return;
     let alive = true;
     loadIcon(target).then((i) => alive && setIcon(i));
     return () => {
@@ -36,7 +40,7 @@ export function TileView({ tile }: { tile: Tile }) {
   return (
     <div class={`tile-body${tile.target ? '' : ' tile--empty'}`}>
       <div class="tile-icon" aria-hidden="true">
-        {preset ? <span class="tile-glyph sym" aria-hidden="true">{preset.symbol}</span> : icon ? <img src={icon} alt="" /> : <span class="tile-letter">{letter}</span>}
+        {icon ? <img src={icon} alt="" /> : preset ? <span class="tile-glyph sym" aria-hidden="true">{preset.symbol}</span> : <span class="tile-letter">{letter}</span>}
       </div>
       <div class="tile-label" data-testid="tile-label">
         {tile.label || (tile.target ? '' : '未設定')}

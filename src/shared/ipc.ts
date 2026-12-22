@@ -5,7 +5,7 @@ export const IPC = {
   hide: 'panel:hide',
   setEditing: 'panel:set-editing',
   listApps: 'panel:list-apps',
-  getIcon: 'panel:get-icon',
+  getTileInfo: 'panel:get-tile-info',
   pickPath: 'panel:pick-path',
   exportConfig: 'panel:export',
   importConfig: 'panel:import',

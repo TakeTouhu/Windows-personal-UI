@@ -1,3 +1,4 @@
+import type { TargetInfo } from './tileInfo';
 import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from './types';
 
 export type ImportResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
@@ -20,7 +21,8 @@ export interface PanelApi {
   hidePanel(): void;
   setEditing(editing: boolean): void;
   listInstalledApps(): Promise<InstalledApp[]>;
-  getIcon(target: Target): Promise<string | null>;
+  /** 登録先のアイコン（Windows のシェルから）・フォルダーかどうか・実際の場所 */
+  getTileInfo(target: Target): Promise<TargetInfo>;
   pickPath(kind: 'file' | 'folder'): Promise<string | null>;
   getPathForFile(file: File): string;
   exportConfig(): Promise<boolean>;

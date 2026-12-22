@@ -1,9 +1,11 @@
-import { app, dialog, globalShortcut, Menu, Notification, shell } from 'electron';
+import { app, dialog, globalShortcut, Menu, nativeImage, Notification, shell } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { AppState } from '../shared/api';
 import type { Config, HotkeyStatus } from '../shared/types';
 import { applyHotkeys, type HotkeyRegistrar } from './hotkeys';
-import { iconFor } from './icons';
+import { createTileInfoResolver } from './icons';
+import { shellIconBitmap } from './win/shellIcon';
 import { registerIpc } from './ipc';
 import { launch, splitArgs, type LaunchDeps } from './launcher';
 import { loginItemPath } from './loginItem';
@@ -34,6 +36,18 @@ const registrar: HotkeyRegistrar = {
 };
 
 let panel: PanelController | null = null;
+
+const tileInfo = createTileInfoResolver({
+  // Windows ではエクスプローラーと同じアイコン。それ以外の OS では使えないので null
+  shellIcon: (name, size) => {
+    const b = shellIconBitmap(name, size);
+    return b ? nativeImage.createFromBitmap(b.bgra, { width: b.width, height: b.height }).toPNG() : null;
+  },
+  fileIcon: (p) => app.getFileIcon(p, { size: 'large' }).then((i) => (i.isEmpty() ? null : i.toDataURL())),
+  stat: (p) => fs.promises.stat(p).then((s) => (s.isDirectory() ? 'dir' : 'file')),
+  knownFolder: (name) => app.getPath(name),
+  systemRoot: process.env.SystemRoot ?? 'C:\\Windows',
+});
 
 function notify(body: string): void {
   if (Notification.isSupported()) new Notification({ title: 'マイパネル', body }).show();
@@ -107,7 +121,7 @@ function start(): void {
       });
       return appsPromise;
     },
-    iconFor,
+    tileInfo,
     prepareImport: (file) => store.prepareImport(file),
     suspendHotkeys: (suspend) => {
       if (suspend) globalShortcut.unregisterAll();
