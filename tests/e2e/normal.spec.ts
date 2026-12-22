@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { calls, configWith, emit, openPanel } from './fixtures';
+import { calls, configWith, emit, expectBox, grid, openPanel } from './fixtures';
 
-test('tiles are placed proportionally at 600px and 360px', async ({ page }) => {
-  await openPanel(page, { config: configWith([{ id: 'a', x: 6, y: 12, w: 18, h: 9, label: '設定' }]) });
-  await expect(page.getByTestId('tile')).toHaveCount(1);
-  expect(await page.getByTestId('tile').boundingBox()).toEqual({ x: 60, y: 120, width: 180, height: 90 });
-  await page.setViewportSize({ width: 360, height: 360 });
-  expect(await page.getByTestId('tile').boundingBox()).toEqual({ x: 36, y: 72, width: 108, height: 54 });
+test('tiles are placed proportionally on the 80x60 grid at any width', async ({ page }) => {
+  await openPanel(page, { config: configWith([{ id: 'a', x: 6, y: 12, w: 18, h: 9, label: '設定' }, { id: 'r', x: 60, y: 40, w: 20, h: 20 }]) });
+  await expect(page.getByTestId('tile')).toHaveCount(2);
+  await expectBox(page, '[data-tile-id="a"]', (await grid(page)).box(6, 12, 18, 9));
+  await expectBox(page, '[data-tile-id="r"]', (await grid(page)).box(60, 40, 20, 20)); // 右下の角にぴったり
+  await page.setViewportSize({ width: 720, height: 758 });
+  const g = await grid(page);
+  expect(g.u).toBeCloseTo(680 / 80, 2);
+  await expectBox(page, '[data-tile-id="a"]', g.box(6, 12, 18, 9));
 });
 
 test('double trigger: single click does nothing, double click launches and hides', async ({ page }) => {
@@ -65,7 +68,7 @@ test('edit toggle enters edit mode and done leaves it', async ({ page }) => {
   await expect(page.getByTestId('toolbar')).toBeHidden();
 });
 
-test('grid tiles have almost square corners and thin gaps', async ({ page }) => {
+test('grid tiles have only slightly rounded corners and narrow gaps', async ({ page }) => {
   await openPanel(page, { config: configWith([{ id: 'a' }]) });
   const body = page.locator('[data-tile-id="a"] .tile-body');
   const style = await body.evaluate((el) => {
@@ -73,8 +76,9 @@ test('grid tiles have almost square corners and thin gaps', async ({ page }) => 
     const tile = getComputedStyle(el.parentElement!);
     return { radius: parseFloat(cs.borderTopLeftRadius), inset: parseFloat(tile.paddingLeft) };
   });
-  expect(style.radius).toBeLessThanOrEqual(3);
-  expect(style.inset).toBeLessThanOrEqual(2);
+  // 角の丸みは控えめに（6px）、タイル同士のすき間は 12px
+  expect(style.radius).toBeLessThanOrEqual(6);
+  expect(style.inset).toBeLessThanOrEqual(6);
 });
 
 test('messages wait while the panel is hidden and count down once it is shown', async ({ page }) => {

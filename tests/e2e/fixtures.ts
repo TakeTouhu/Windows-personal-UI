@@ -4,7 +4,8 @@ import { pathToFileURL } from 'node:url';
 import type { ImportResult, PanelApi, PanelEvent } from '../../src/shared/api';
 import type { SystemStats } from '../../src/shared/stats';
 import type { TargetInfo } from '../../src/shared/tileInfo';
-import { DEFAULT_SETTINGS, type Config, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
+import { expect } from '@playwright/test';
+import { DEFAULT_SETTINGS, GRID_W, type Config, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
 
 export interface MockOptions {
   config: Config;
@@ -123,6 +124,29 @@ export function configWith(tiles: Partial<Tile>[], settings: Partial<Settings> =
 export async function enterEdit(page: Page): Promise<void> {
   await page.getByTestId('edit-toggle').click();
   await page.getByTestId('toolbar').waitFor();
+}
+
+/** グリッドの目盛りとページの座標の換算（パネルの位置と 1 目盛りの px） */
+export interface GridGeom {
+  u: number;
+  pt(x: number, y: number): [number, number];
+  box(x: number, y: number, w: number, h: number): { x: number; y: number; width: number; height: number };
+}
+
+export async function grid(page: Page): Promise<GridGeom> {
+  const b = (await page.getByTestId('panel').boundingBox())!;
+  const u = b.width / GRID_W;
+  return {
+    u,
+    pt: (x, y) => [b.x + x * u, b.y + y * u],
+    box: (x, y, w, h) => ({ x: b.x + x * u, y: b.y + y * u, width: w * u, height: h * u }),
+  };
+}
+
+/** 要素の位置と大きさが、目盛りから計算した値と（小数の誤差を除いて）同じか */
+export async function expectBox(page: Page, selector: string, want: { x: number; y: number; width: number; height: number }): Promise<void> {
+  const got = (await page.locator(selector).first().boundingBox())!;
+  for (const k of ['x', 'y', 'width', 'height'] as const) expect(got[k], k).toBeCloseTo(want[k], 0);
 }
 
 export async function drag(page: Page, from: [number, number], to: [number, number]): Promise<void> {

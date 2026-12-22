@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
-import type { Config, HotkeyStatus, Point, Rect, Settings, Tile } from '../shared/types';
+import { FOOTER_H, GRID_PAD, HEADER_H, type Config, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
 import { api } from './api';
 import { labelFromPath, NEW_TILE_LABEL } from './labels';
 import { hotkeyFailMessage, launchFailMessage } from './messages';
 import { Panel, type Mode } from './Panel';
 import { SettingsDialog } from './SettingsDialog';
+import { Sym } from './Sym';
 import { TileDialog } from './TileDialog';
 import { Toast } from './Toast';
 import { Toolbar } from './Toolbar';
@@ -224,6 +225,18 @@ export function App() {
 
   return (
     <div class={`app${gesture ? ' app--gesture' : ''}`}>
+      <header class="header" style={{ height: `${HEADER_H}px`, padding: '24px 24px 0' }}>
+        <div class="brand" data-testid="brand">
+          <div class="brand-mark">
+            <Sym name="apps" size={22} />
+          </div>
+          <div>
+            <div class="brand-name">MY PANEL</div>
+            <div class="brand-sub">デスクトップランチャー</div>
+          </div>
+        </div>
+      </header>
+      <main class="grid-area" style={{ padding: `${GRID_PAD}px` }}>
       <Panel
         tiles={config.tiles}
         mode={mode}
@@ -239,6 +252,8 @@ export function App() {
         onGestureChange={setGesture}
         onDropFiles={dropFiles}
       />
+      </main>
+      <footer class="statusbar" style={{ height: `${FOOTER_H}px` }} />
       {mode === 'normal' ? (
         <button type="button" class="edit-toggle" data-testid="edit-toggle" title="編集モード" onClick={() => changeMode('edit')}>
           ✎

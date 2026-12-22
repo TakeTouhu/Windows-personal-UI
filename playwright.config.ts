@@ -5,5 +5,5 @@ export default defineConfig({
   timeout: 15000,
   fullyParallel: true,
   reporter: [['list']],
-  use: { viewport: { width: 600, height: 600 }, trace: 'off' },
+  use: { viewport: { width: 960, height: 938 }, trace: 'off' },
 });

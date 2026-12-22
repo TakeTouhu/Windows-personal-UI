@@ -1,4 +1,4 @@
-// build/icon.png（256×256）を依存なしで生成する: 角丸の濃紺正方形に 2×2 の明るい四角
+// build/icon.png（256×256）を依存なしで生成する: 黒い正方形に白い 3×3 の点（画面の上の帯のブランドと同じ）
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -32,13 +32,12 @@ function insideRounded(x, y, x0, y0, x1, y1, r) {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
 
-const bg = [30, 42, 68, 255];
-const cells = [
-  [[48, 48, 124, 124], [127, 176, 255, 255]],
-  [[132, 48, 208, 124], [120, 214, 170, 255]],
-  [[48, 132, 124, 208], [255, 196, 110, 255]],
-  [[132, 132, 208, 208], [230, 120, 160, 255]],
-];
+const black = [0, 0, 0, 255];
+const white = [255, 255, 255, 255];
+// 3×3 の点: 直径 36px、中心は 80 / 128 / 176
+const dots = [];
+for (const cy of [80, 128, 176]) for (const cx of [80, 128, 176]) dots.push([cx, cy]);
+const R = 18;
 
 const raw = Buffer.alloc((SIZE * 4 + 1) * SIZE);
 for (let y = 0; y < SIZE; y++) {
@@ -46,8 +45,15 @@ for (let y = 0; y < SIZE; y++) {
   raw[row] = 0;
   for (let x = 0; x < SIZE; x++) {
     let px = [0, 0, 0, 0];
-    if (insideRounded(x, y, 8, 8, 248, 248, 44)) px = bg;
-    for (const [[x0, y0, x1, y1], color] of cells) if (insideRounded(x, y, x0, y0, x1, y1, 14)) px = color;
+    if (insideRounded(x, y, 16, 16, 240, 240, 4)) px = black;
+    // 点の縁は 1px だけなめらかにする
+    for (const [cx, cy] of dots) {
+      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+      if (d <= R + 0.5) {
+        const a = Math.min(1, R + 0.5 - d);
+        px = px === black || px[0] === 0 ? px.map((v, i) => (i === 3 ? 255 : Math.round(v * (1 - a) + white[i] * a))) : px;
+      }
+    }
     raw.set(px, row + 1 + x * 4);
   }
 }

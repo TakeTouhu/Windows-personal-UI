@@ -30,4 +30,23 @@ jobs.push(
 await Promise.all(jobs);
 fs.mkdirSync(r('dist/renderer'), { recursive: true });
 for (const f of ['index.html', 'styles.css']) fs.copyFileSync(r('src/renderer', f), r('dist/renderer', f));
+
+// フォントと記号はアプリに同梱する（ネットにつながっていなくても同じ見た目にする）
+const FONTS = [
+  ['Instrument Sans', '@fontsource/instrument-sans/files/instrument-sans-latin-400-normal.woff2', 400],
+  ['Instrument Sans', '@fontsource/instrument-sans/files/instrument-sans-latin-500-normal.woff2', 500],
+  ['Instrument Sans', '@fontsource/instrument-sans/files/instrument-sans-latin-600-normal.woff2', 600],
+  ['Wix Madefor Display', '@fontsource/wix-madefor-display/files/wix-madefor-display-latin-600-normal.woff2', 600],
+  ['Wix Madefor Display', '@fontsource/wix-madefor-display/files/wix-madefor-display-latin-700-normal.woff2', 700],
+  ['Source Code Pro', '@fontsource/source-code-pro/files/source-code-pro-latin-400-normal.woff2', 400],
+  ['Source Code Pro', '@fontsource/source-code-pro/files/source-code-pro-latin-500-normal.woff2', 500],
+  ['Material Symbols Outlined', 'material-symbols/material-symbols-outlined.woff2', '100 700'],
+];
+fs.mkdirSync(r('dist/renderer/fonts'), { recursive: true });
+const faces = FONTS.map(([family, file, weight]) => {
+  const name = path.basename(file);
+  fs.copyFileSync(r('node_modules', file), r('dist/renderer/fonts', name));
+  return `@font-face { font-family: '${family}'; font-style: normal; font-weight: ${weight}; font-display: block; src: url('fonts/${name}') format('woff2'); }`;
+});
+fs.writeFileSync(r('dist/renderer/fonts.css'), faces.join('\n') + '\n');
 console.log('build: ok');
