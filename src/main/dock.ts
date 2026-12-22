@@ -2,13 +2,15 @@ import { dockability, type DockIdentity } from '../shared/dockable';
 import { dockRect, overflows, placeForFrame } from '../shared/dockGeometry';
 import { displayOf, type DockState, type LaunchResult, type Target, type Tile } from '../shared/types';
 import type { Box } from '../shared/windowFit';
-import { matchesIdentity, pickWindow } from './dockMatch';
+import { matchesIdentity, pickWindow, windowChoices } from './dockMatch';
 import type { Hwnd, PxBox, WinApi, WinInfo } from './win/dockWindow';
 
 /** 貼り付けた窓を確かめる間隔 */
 export const DOCK_POLL_MS = 1000;
 /** 起動したアプリの窓を待つ時間 */
 export const DOCK_START_TIMEOUT_MS = 15000;
+/** 新しい窓が出ないとき、前面に来た既存の窓を使うまでの時間（窓を 1 つしか持たないアプリ） */
+export const DOCK_REUSE_AFTER_MS = 2000;
 
 /** パネルのウィンドウの今の状態（位置は DIP） */
 export interface PanelGeom {
@@ -53,6 +55,8 @@ interface Slot {
   noticed: boolean;
   /** こちらで常に手前にした */
   topmost: boolean;
+  /** 起動して窓を待っている間: 起動した時刻と、その前からあった窓 */
+  start: { since: number; before: Set<Hwnd> } | null;
 }
 
 /** 位置が「ずれた」とみなす差（px） */
@@ -107,7 +111,7 @@ export class DockManager {
     for (const [tileId, { tile, id }] of wanted) {
       const s = this.slots.get(tileId);
       if (s) s.tile = tile;
-      else this.slots.set(tileId, { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, noticed: false, topmost: false });
+      else this.slots.set(tileId, { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, noticed: false, topmost: false, start: null });
     }
     this.syncTopmost();
     if (!this.hidden) for (const s of this.slots.values()) this.settle(s);
@@ -152,6 +156,8 @@ export class DockManager {
         if (this.hidden || this.q(() => this.deps.win.isMinimized(h), false)) continue;
         const r = this.q(() => this.deps.win.rect(h), null);
         if (r && s.placed && differs(r, s.placed)) this.placeSlot(s);
+      } else if (!this.hidden && s.start) {
+        this.waitForWindow(s);
       } else if (!this.hidden && (s.state === 'missing' || s.state === 'taken')) {
         this.settle(s);
       }
@@ -166,7 +172,25 @@ export class DockManager {
       this.q(() => this.deps.win.activate(s.hwnd!), undefined);
       return { ok: true, focused: true };
     }
-    return { ok: false, error: 'アプリの窓が見つかりません' };
+    if (!s) return { ok: false, error: 'このグリッドはパネル上に表示する設定ではありません' };
+    if (s.tile.dock?.closed) {
+      this.deps.setClosed(s.tile.id, false);
+      s.tile = { ...s.tile, dock: { ...s.tile.dock, closed: false } };
+    }
+    s.hwnd = null;
+    s.start = null;
+    s.state = 'missing';
+    if (!this.hidden) this.settle(s);
+    this.flush();
+    return { ok: true, focused: false };
+  }
+
+  /** 登録ダイアログの「使う窓」: 今開いているそのアプリの窓（同じタイトルは 1 つ） */
+  choices(target: Target): { title: string }[] {
+    const d = dockability(target);
+    if (!d.ok) return [];
+    const titles = windowChoices(this.q(() => this.deps.win.list(), [] as WinInfo[]), d.id).map((w) => w.title);
+    return [...new Set(titles)].map((title) => ({ title }));
   }
 
   /** 貼り付けた窓が前面にあるか（パネル用ホットキーの判定） */
@@ -205,6 +229,10 @@ export class DockManager {
       s.state = 'closed';
       return;
     }
+    // 起動して待っている間と、失敗した後（「開く」を待つ）は何もしない。
+    // 「新しく開いた窓」のグリッドは、起動しても別のグリッドの窓しかなかったら、繰り返し起動しない
+    if (s.start || s.state === 'failed') return;
+    if (s.state === 'taken' && s.tile.dock?.window === undefined) return;
     this.tryAttach(s);
   }
 
@@ -220,8 +248,67 @@ export class DockManager {
       this.attach(s, w, w.hwnd === remembered ? (rec?.original ?? null) : this.q(() => this.deps.win.rect(w.hwnd), null));
       return;
     }
-    const usedElsewhere = list.some((x) => taken.has(x.hwnd) && matchesIdentity(x, s.id) && (prefs?.window === undefined || x.title === prefs.window));
+    if (prefs?.window === undefined) {
+      this.startLaunch(s, list);
+      return;
+    }
+    const usedElsewhere = list.some((x) => taken.has(x.hwnd) && matchesIdentity(x, s.id) && x.title === prefs.window);
     s.state = usedElsewhere ? 'taken' : 'missing';
+  }
+
+  /** アプリを起動し、その前からあった窓を控えて、新しく開いた窓を待つ */
+  private startLaunch(s: Slot, list: WinInfo[]): void {
+    const target = s.tile.target;
+    if (!target) return;
+    s.state = 'starting';
+    const start = { since: this.deps.now(), before: new Set(list.filter((w) => matchesIdentity(w, s.id)).map((w) => w.hwnd)) };
+    s.start = start;
+    const fail = (why: string) => {
+      if (s.start !== start) return;
+      s.start = null;
+      s.state = 'failed';
+      this.notice = `${s.tile.label || 'アプリ'}を起動できませんでした: ${why}`;
+      this.flush();
+    };
+    this.deps.launch(target).then(
+      (r) => {
+        if (!r.ok) fail(r.error);
+      },
+      (e: unknown) => fail(e instanceof Error ? e.message : String(e)),
+    );
+  }
+
+  /** 起動後の確認: 新しい窓 → （2 秒後から）前面に来た既存の窓 → 15 秒で諦める */
+  private waitForWindow(s: Slot): void {
+    const start = s.start!;
+    const list = this.q(() => this.deps.win.list(), [] as WinInfo[]);
+    const taken = new Set(this.docked().map((o) => o.hwnd!));
+    const fresh = list.find((w) => matchesIdentity(w, s.id) && !start.before.has(w.hwnd) && !taken.has(w.hwnd));
+    if (fresh) {
+      s.start = null;
+      this.attach(s, fresh, null);
+      return;
+    }
+    const elapsed = this.deps.now() - start.since;
+    if (elapsed >= DOCK_REUSE_AFTER_MS) {
+      const fg = this.q(() => this.deps.win.foreground(), null);
+      const existing = fg === null ? undefined : list.find((w) => w.hwnd === fg && matchesIdentity(w, s.id));
+      if (existing && taken.has(existing.hwnd)) {
+        s.start = null;
+        s.state = 'taken';
+        return;
+      }
+      if (existing) {
+        s.start = null;
+        this.attach(s, existing, this.q(() => this.deps.win.rect(existing.hwnd), null));
+        return;
+      }
+    }
+    if (elapsed >= DOCK_START_TIMEOUT_MS) {
+      s.start = null;
+      s.state = 'failed';
+      this.notice = `${s.tile.label || 'アプリ'}の窓が見つかりませんでした`;
+    }
   }
 
   private attach(s: Slot, w: WinInfo, original: PxBox | null): void {

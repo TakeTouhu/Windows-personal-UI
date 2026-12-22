@@ -215,3 +215,148 @@ describe('DockManager: すでに開いている窓を貼り付ける', () => {
     expect(f.of('activate')).toEqual([['activate', H]]);
   });
 });
+
+describe('DockManager: 起動して新しく開いた窓を待つ', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('新しく開いた窓: 起動して、現れた窓を貼る', () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({})], GEOM);
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+    expect(t.lastState()).toEqual({ c: 'starting' });
+    m.update([calcTile({})], GEOM);
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+    f.wins.push(fakeWin(1));
+    m.tick();
+    expect(t.lastState()).toEqual({ c: 'docked' });
+    expect(f.of('place')).toEqual([['place', H, PLACED]]);
+    // 新しく開いた窓は、やめても元の位置へは戻さない
+    expect(t.saved.at(-1)).toEqual([{ tileId: 'c', hwnd: '1', pid: 1, original: null }]);
+  });
+
+  it('すでに開いている窓は持っていかず、起動後に現れた窓を貼る', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({})], GEOM);
+    expect(f.of('place')).toEqual([]);
+    f.wins.push(fakeWin(2));
+    m.tick();
+    expect(f.of('place').map((c) => c[1])).toEqual([2n]);
+  });
+
+  it('窓を 1 つしか持たないアプリ: 新しい窓が出ず、既存の窓が前面に来たらそれを貼る', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({})], GEOM);
+    f.setForeground(H);
+    t.advance(1999);
+    m.tick();
+    expect(t.lastState()).toEqual({ c: 'starting' });
+    t.advance(1);
+    m.tick();
+    expect(t.lastState()).toEqual({ c: 'docked' });
+    expect(t.saved.at(-1)?.[0].original).toEqual({ x: 500, y: 500, width: 320, height: 500 });
+  });
+
+  it('前面の既存の窓がほかのグリッドに貼られていれば「別のグリッドに表示中」', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile(), calcTile({}, { id: 'd', x: 20 })], GEOM);
+    f.setForeground(H);
+    t.advance(2000);
+    m.tick();
+    expect(t.lastState()).toEqual({ c: 'docked', d: 'taken' });
+    // その後の確認や更新で、起動を繰り返さない
+    m.tick();
+    m.tick();
+    m.update([calcTile(), calcTile({}, { id: 'd', x: 20 })], GEOM);
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it('15 秒待っても窓が出なければ「表示できませんでした」', () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({})], GEOM);
+    t.advance(14999);
+    m.tick();
+    expect(t.lastState()).toEqual({ c: 'starting' });
+    t.advance(1);
+    m.tick();
+    expect(t.emits.at(-1)).toEqual({ states: { c: 'failed' }, notice: '電卓の窓が見つかりませんでした' });
+    m.update([calcTile({})], GEOM);
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it('起動に失敗したら理由を知らせる', async () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    t.d.launch = async () => ({ ok: false, error: 'x' });
+    const m = new DockManager(t.d);
+    m.update([calcTile({})], GEOM);
+    await settle();
+    expect(t.emits.at(-1)).toEqual({ states: { c: 'failed' }, notice: '電卓を起動できませんでした: x' });
+  });
+
+  it('使う窓を選んでいれば起動しない。見つからなければ「窓が見つかりません」', () => {
+    const f = fakeApi([fakeWin(1, { title: 'メモ2' })]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({ window: 'メモ1' })], GEOM);
+    expect(t.d.launch).not.toHaveBeenCalled();
+    expect(t.lastState()).toEqual({ c: 'missing' });
+    f.wins.push(fakeWin(2, { title: 'メモ1' }));
+    m.tick();
+    expect(t.lastState()).toEqual({ c: 'docked' });
+  });
+
+  it('閉じられたグリッドは起動しない。「開く」で閉じた印を外して起動する', async () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({ closed: true })], GEOM);
+    expect(t.d.launch).not.toHaveBeenCalled();
+    expect(t.lastState()).toEqual({ c: 'closed' });
+    await expect(m.focusTile('c')).resolves.toEqual({ ok: true, focused: false });
+    expect(t.d.setClosed).toHaveBeenCalledWith('c', false);
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+    expect(t.lastState()).toEqual({ c: 'starting' });
+  });
+
+  it('「表示できませんでした」も「開く」でやり直す', async () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({})], GEOM);
+    t.advance(15000);
+    m.tick();
+    await m.focusTile('c');
+    expect(t.d.launch).toHaveBeenCalledTimes(2);
+    expect(t.lastState()).toEqual({ c: 'starting' });
+  });
+
+  it('パネルが最小化・ブロック中は起動せず、戻ったときに起動する', () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.setBlocked(true);
+    m.update([calcTile({})], { ...GEOM, minimized: true });
+    expect(t.d.launch).not.toHaveBeenCalled();
+    m.onRestore();
+    expect(t.d.launch).not.toHaveBeenCalled();
+    m.setBlocked(false);
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it('choices: 使う窓の一覧（同じタイトルは 1 つ）', () => {
+    const f = fakeApi([fakeWin(1, { title: 'メモ1' }), fakeWin(2, { title: 'メモ1' }), fakeWin(3, { title: 'メモ2' }), fakeWin(4, { title: '別', exe: 'C:\\x.exe' })]);
+    const m = new DockManager(deps(f.api).d);
+    expect(m.choices({ kind: 'system', presetId: 'calc' })).toEqual([{ title: 'メモ1' }, { title: 'メモ2' }]);
+    expect(m.choices({ kind: 'url', url: 'https://a.b' })).toEqual([]);
+  });
+});
