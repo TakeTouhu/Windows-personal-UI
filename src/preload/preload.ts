@@ -16,6 +16,8 @@ const api: PanelApi = {
   exportConfig: () => ipcRenderer.invoke(IPC.exportConfig),
   importConfig: () => ipcRenderer.invoke(IPC.importConfig),
   suspendHotkeys: (suspend) => ipcRenderer.send(IPC.suspendHotkeys, suspend),
+  setDockBlocked: (blocked) => ipcRenderer.send(IPC.dockBlocked, blocked),
+  listDockWindows: (target) => ipcRenderer.invoke(IPC.dockWindows, target),
   onEvent: (cb) => {
     const listener = (_e: unknown, ev: PanelEvent) => cb(ev);
     ipcRenderer.on(IPC.event, listener);

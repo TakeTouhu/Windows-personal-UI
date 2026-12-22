@@ -83,10 +83,14 @@ export class PanelController {
     this.win.minimize();
   }
 
-  /** パネル用ホットキー: 最小化中か、ほかのウィンドウが手前なら出す。手前に出ていれば最小化する */
-  toggle(): void {
-    if (this.win.isMinimized() || !this.win.isVisible() || !this.win.isFocused()) this.restore();
-    else this.minimize();
+  /**
+   * パネル用ホットキー: 最小化中か、ほかのウィンドウが手前なら出す。手前に出ていれば最小化する。
+   * extraFocused: パネルの一部とみなす窓（貼り付けた窓）が前面にあるか
+   */
+  toggle(extraFocused: () => boolean = () => false): void {
+    if (this.win.isMinimized() || !this.win.isVisible()) this.restore();
+    else if (this.win.isFocused() || extraFocused()) this.minimize();
+    else this.restore();
   }
 
   /** 設定の「常に手前」と横幅を反映する。位置は今の場所を保つ（はみ出すなら内側へ） */

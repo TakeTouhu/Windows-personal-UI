@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { defaultConfig } from '../../src/shared/config';
-import { keepMainPosition, placeWindow, resizeToRatio, windowSize } from '../../src/shared/windowFit';
-import type { Config, Point } from '../../src/shared/types';
+import { keepMainOwned, placeWindow, resizeToRatio, windowSize } from '../../src/shared/windowFit';
+import type { Config, Point, Tile } from '../../src/shared/types';
 
 const FULL_HD = { x: 0, y: 0, width: 1920, height: 1032 };
 const WA_150 = { x: 0, y: 0, width: 1280, height: 680 }; // 1080p を 150% 表示
@@ -57,11 +57,34 @@ const withPos = (p: Point | null, settings: Partial<Config['settings']> = {}): C
   return { ...c, settings: { ...c.settings, ...settings, windowPosition: p } };
 };
 
-test('keepMainPosition: 画面側の古い位置で上書きしない', () => {
-  const main = withPos({ x: 500, y: 20 });
-  const fromRenderer = withPos({ x: 0, y: 0 }, { panelSize: 1000 });
-  expect(keepMainPosition(fromRenderer, main).settings).toEqual({ ...fromRenderer.settings, windowPosition: { x: 500, y: 20 } });
-  expect(keepMainPosition(fromRenderer, main).tiles).toBe(fromRenderer.tiles);
+test('keepMainOwned: 画面側の古い位置で上書きしない', () => {
+  const main: Config = { ...defaultConfig(), settings: { ...defaultConfig().settings, windowPosition: { x: 500, y: 20 } as Point } };
+  const fromRenderer: Config = { ...defaultConfig(), settings: { ...defaultConfig().settings, windowPosition: { x: 1, y: 1 }, launchAtLogin: true } };
+  expect(keepMainOwned(fromRenderer, main).settings).toEqual({ ...fromRenderer.settings, windowPosition: { x: 500, y: 20 } });
+});
+
+describe('keepMainOwned: 「閉じられています」は本体の値を使う', () => {
+  const calc = { kind: 'system' as const, presetId: 'calc' };
+  const tile = (over: object = {}): Tile => ({ id: 'c', x: 0, y: 0, w: 20, h: 20, label: '電卓', trigger: 'double', hotkey: null, target: calc, display: 'dock', dock: {}, ...over });
+  const cfg = (tiles: Tile[]): Config => ({ ...defaultConfig(), tiles });
+
+  test('本体で閉じた印が付いていれば、画面側の古いタイルにも付ける', () => {
+    const r = keepMainOwned(cfg([tile({ label: '計算' })]), cfg([tile({ dock: { closed: true } })]));
+    expect(r.tiles).toEqual([tile({ label: '計算', dock: { closed: true } })]);
+  });
+  test('本体で「開く」を押して外した印は、画面側に残っていても外す', () => {
+    expect(keepMainOwned(cfg([tile({ dock: { closed: true } })]), cfg([tile()])).tiles[0].dock).toEqual({});
+  });
+  test('登録先や使う窓を変えたら、閉じた印は外す', () => {
+    const main = cfg([tile({ dock: { closed: true } })]);
+    expect(keepMainOwned(cfg([tile({ target: { kind: 'system', presetId: 'notepad' }, dock: { closed: true } })]), main).tiles[0].dock).toEqual({});
+    expect(keepMainOwned(cfg([tile({ dock: { window: 'メモ' } })]), main).tiles[0].dock).toEqual({ window: 'メモ' });
+  });
+  test('新しいタイル・消したタイル・クリックで起動のタイルはそのまま', () => {
+    const launchTile = tile({ id: 'l', display: undefined, dock: undefined, x: 20 });
+    const r = keepMainOwned(cfg([tile({ id: 'n', x: 40 }), launchTile]), cfg([tile({ dock: { closed: true } })]));
+    expect(r.tiles).toEqual([tile({ id: 'n', x: 40 }), launchTile]);
+  });
 });
 
 describe('resizeToRatio: ドラッグ中もグリッドを 4:3 に保つ', () => {

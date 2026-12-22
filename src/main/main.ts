@@ -1,8 +1,8 @@
-import { app, dialog, globalShortcut, Menu, nativeImage, Notification, shell } from 'electron';
+import { app, dialog, globalShortcut, Menu, nativeImage, Notification, screen, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppState } from '../shared/api';
-import type { Config, HotkeyStatus } from '../shared/types';
+import { displayOf, type Config, type HotkeyStatus } from '../shared/types';
 import { applyHotkeys, type HotkeyRegistrar } from './hotkeys';
 import { createTileInfoResolver } from './icons';
 import { shellIconBitmap } from './win/shellIcon';
@@ -10,7 +10,10 @@ import { registerIpc } from './ipc';
 import { launch, splitArgs, type LaunchDeps } from './launcher';
 import { loginItemPath } from './loginItem';
 import { createPanelWindow, PanelController } from './panelWindow';
-import { keepMainPosition } from '../shared/windowFit';
+import { keepMainOwned } from '../shared/windowFit';
+import { DOCK_POLL_MS, DockManager, type PanelGeom } from './dock';
+import { dockRecordFile } from './dockRecords';
+import { loadWinApi } from './win/dockWindow';
 import { ConfigStore } from './store';
 import { createStatsSampler } from './systemStats';
 import { spawnDetached } from './spawnDetached';
@@ -37,6 +40,8 @@ const registrar: HotkeyRegistrar = {
 };
 
 let panel: PanelController | null = null;
+/** 終了時に貼り付けた窓を元に戻すため */
+let releaseDocked: () => void = () => {};
 
 /** サインイン時の自動起動で付ける引数 */
 const STARTUP_ARG = '--startup';
@@ -79,15 +84,76 @@ function start(): void {
     controller.send({ type: 'panel-size', panelSize });
   });
 
+  // パネル上に表示するグリッド（Windows のみ）。ほかの OS ではクリックで起動と同じに動く
+  const winApi = loadWinApi();
+  const dock = winApi
+    ? new DockManager({
+        win: winApi,
+        // 新しい窓を開いてほしいので、起動済みの窓を手前に出す代わりにはしない
+        launch: (target) => launch(target, { ...launchDeps, focusExisting: () => false }),
+        now: () => Date.now(),
+        toScreen: (r) => screen.dipToScreenRect(win, r),
+        setClosed: (tileId, closed) => {
+          config = {
+            ...config,
+            tiles: config.tiles.map((t) => {
+              if (t.id !== tileId || displayOf(t) !== 'dock') return t;
+              const { closed: _old, ...rest } = t.dock ?? {};
+              return { ...t, dock: closed ? { ...rest, closed: true } : rest };
+            }),
+          };
+          store.save(config);
+        },
+        records: dockRecordFile(app.getPath('userData')),
+        emit: (states, notice) => controller.send({ type: 'dock-state', states, notice }),
+      })
+    : null;
+  const geom = (): PanelGeom => ({
+    bounds: win.getBounds(),
+    zoom: win.webContents.getZoomFactor(),
+    minimized: win.isMinimized() || !win.isVisible(),
+    alwaysOnTop: config.settings.alwaysOnTop,
+  });
+  let poll: ReturnType<typeof setInterval> | null = null;
+  const syncDock = () => {
+    if (!dock || win.isDestroyed()) return;
+    dock.update(config.tiles, geom());
+    // 貼り付けるグリッドがないときは確認を止める
+    const any = config.tiles.some((t) => displayOf(t) === 'dock');
+    if (any && !poll) poll = setInterval(() => dock.tick(), DOCK_POLL_MS);
+    if (!any && poll) {
+      clearInterval(poll);
+      poll = null;
+    }
+  };
+  if (dock) {
+    win.on('move', syncDock);
+    win.on('resize', syncDock);
+    win.on('show', syncDock);
+    win.on('focus', () => dock.onPanelFocus());
+    win.on('minimize', () => dock.onMinimize());
+    win.on('restore', () => {
+      dock.onRestore();
+      syncDock();
+    });
+    // Windows のサインアウト・シャットダウンでも窓を元に戻す
+    win.on('session-end', () => dock.releaseAll());
+    releaseDocked = () => dock.releaseAll();
+  }
+
   const launchTile = async (id: string) => {
     const tile = config.tiles.find((t) => t.id === id);
     if (!tile?.target) return { ok: false as const, error: 'グリッドに何も登録されていません' };
+    if (dock && displayOf(tile) === 'dock') {
+      controller.restore();
+      return dock.focusTile(id);
+    }
     return launch(tile.target, launchDeps);
   };
 
   const registerHotkeys = () =>
     applyHotkeys(registrar, config, {
-      togglePanel: () => controller.toggle(),
+      togglePanel: () => controller.toggle(() => dock?.ownsForeground() ?? false),
       launchTile: (id) => {
         void launchTile(id).then((r) => {
           if (!r.ok) notify(`起動できませんでした: ${r.error}`);
@@ -110,13 +176,20 @@ function start(): void {
   registerIpc({
     win,
     panel: controller,
-    getState: (): AppState => ({ config, notice: loaded.notice, hotkeyStatus, visible: win.isVisible() && !win.isMinimized() }),
+    getState: (): AppState => ({
+      config,
+      notice: loaded.notice,
+      hotkeyStatus,
+      visible: win.isVisible() && !win.isMinimized(),
+      dockStates: dock?.states() ?? {},
+    }),
     getConfig: () => config,
     applyConfig: (next) => {
-      // ウィンドウ位置は本体が記録したものが正しい。画面側の設定に入っている位置は古いことがある
-      config = keepMainPosition(next, config);
+      // ウィンドウ位置と、貼り付けた窓を閉じた印は本体が記録したものが正しい。画面側の値は古いことがある
+      config = keepMainOwned(next, config);
       store.save(config);
       controller.apply(config.settings);
+      syncDock();
       applyLoginItem();
       hotkeyStatus = registerHotkeys();
       return hotkeyStatus;
@@ -138,6 +211,8 @@ function start(): void {
     tileInfo,
     getStats: createStatsSampler(),
     prepareImport: (file) => store.prepareImport(file),
+    setDockBlocked: (blocked) => dock?.setBlocked(blocked),
+    dockWindows: (target) => dock?.choices(target) ?? [],
     suspendHotkeys: (suspend) => {
       if (suspend) globalShortcut.unregisterAll();
       else hotkeyStatus = registerHotkeys();
@@ -158,6 +233,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => panel?.restore());
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('before-quit', () => releaseDocked());
   void app
     .whenReady()
     .then(start)

@@ -11,5 +11,7 @@ export const IPC = {
   exportConfig: 'panel:export',
   importConfig: 'panel:import',
   suspendHotkeys: 'panel:suspend-hotkeys',
+  dockBlocked: 'panel:dock-blocked',
+  dockWindows: 'panel:dock-windows',
   event: 'panel:event',
 } as const;

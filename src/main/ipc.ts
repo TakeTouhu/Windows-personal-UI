@@ -19,6 +19,8 @@ export interface IpcContext {
   tileInfo(target: Target): Promise<TargetInfo>;
   getStats(): SystemStats;
   suspendHotkeys(suspend: boolean): void;
+  setDockBlocked(blocked: boolean): void;
+  dockWindows(target: Target): { title: string }[];
   /** 読み込むファイルを確かめ、置き換える前の設定の写しを残す */
   prepareImport(file: string): ImportResult;
 }
@@ -37,6 +39,8 @@ export function registerIpc(ctx: IpcContext): void {
   ipcMain.on(IPC.minimize, () => ctx.panel.minimize());
   ipcMain.on(IPC.close, () => app.quit());
   ipcMain.on(IPC.suspendHotkeys, (_e, suspend: boolean) => ctx.suspendHotkeys(!!suspend));
+  ipcMain.on(IPC.dockBlocked, (_e, blocked: boolean) => ctx.setDockBlocked(!!blocked));
+  ipcMain.handle(IPC.dockWindows, (_e, target: Target) => ctx.dockWindows(target));
   ipcMain.handle(IPC.listApps, () => ctx.listApps());
   ipcMain.handle(IPC.getTileInfo, (_e, target: Target) => ctx.tileInfo(target));
   ipcMain.handle(IPC.getStats, () => ctx.getStats());

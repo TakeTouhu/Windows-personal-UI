@@ -143,3 +143,17 @@ test('新しい画面が実際のアプリで動く: 上の帯・下の帯・CPU
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())).toBe(false);
   await app.close();
 });
+
+test('パネル上に表示の API がある。Windows 以外では使う窓の一覧は空で、状態もない', async () => {
+  const app = await launchApp();
+  const win = await app.firstWindow();
+  await expect(win.getByTestId('tile')).toHaveCount(5);
+  const r = await win.evaluate(async () => {
+    const api = (window as unknown as { panelApi: { setDockBlocked(b: boolean): void; listDockWindows(t: unknown): Promise<unknown>; getState(): Promise<{ dockStates: unknown }> } }).panelApi;
+    api.setDockBlocked(true);
+    api.setDockBlocked(false);
+    return { windows: await api.listDockWindows({ kind: 'system', presetId: 'calc' }), states: (await api.getState()).dockStates };
+  });
+  expect(r).toEqual({ windows: [], states: {} });
+  await app.close();
+});

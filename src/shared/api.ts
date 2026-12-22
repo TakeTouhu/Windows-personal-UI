@@ -1,6 +1,6 @@
 import type { SystemStats } from './stats';
 import type { TargetInfo } from './tileInfo';
-import type { Config, HotkeyStatus, InstalledApp, LaunchResult, Target } from './types';
+import type { Config, DockState, HotkeyStatus, InstalledApp, LaunchResult, Target } from './types';
 
 export type ImportResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
 
@@ -8,7 +8,9 @@ export type PanelEvent =
   | { type: 'shown' }
   | { type: 'hidden' }
   /** ドラッグでウィンドウの大きさが変わった（本体は保存済み） */
-  | { type: 'panel-size'; panelSize: number };
+  | { type: 'panel-size'; panelSize: number }
+  /** パネル上に表示するグリッドの状態（tileId ごと）と、知らせること */
+  | { type: 'dock-state'; states: Record<string, DockState>; notice: string | null };
 
 export interface AppState {
   config: Config;
@@ -16,6 +18,8 @@ export interface AppState {
   hotkeyStatus: HotkeyStatus;
   /** 今パネルが見えているか（最小化されていなければ true） */
   visible: boolean;
+  /** パネル上に表示するグリッドの今の状態 */
+  dockStates: Record<string, DockState>;
 }
 
 /** preload が window.panelApi として公開する API。画面はこれ以外で本体に触れない。 */
@@ -37,5 +41,9 @@ export interface PanelApi {
   exportConfig(): Promise<boolean>;
   importConfig(): Promise<ImportResult | null>;
   suspendHotkeys(suspend: boolean): void;
+  /** 編集モード・ダイアログ・メニューの間、貼り付けた窓を隠してもらう */
+  setDockBlocked(blocked: boolean): void;
+  /** 登録ダイアログの「使う窓」: 今開いているそのアプリの窓 */
+  listDockWindows(target: Target): Promise<{ title: string }[]>;
   onEvent(cb: (e: PanelEvent) => void): () => void;
 }

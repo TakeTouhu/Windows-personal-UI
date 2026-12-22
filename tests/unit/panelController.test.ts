@@ -110,3 +110,29 @@ describe('PanelController: ドラッグでの大きさ変更', () => {
     expect(win.setResizable).not.toHaveBeenCalledWith(false);
   });
 });
+
+describe('PanelController: パネル用ホットキー', () => {
+  function toggleWindow(state: { focused: boolean }) {
+    return Object.assign(sizedWindow(), {
+      isVisible: () => true,
+      isFocused: () => state.focused,
+      restore: vi.fn(),
+      show: vi.fn(),
+      focus: vi.fn(),
+      minimize: vi.fn(),
+    });
+  }
+  it('貼り付けた窓が前面なら、パネルが前面にあるとみなして最小化する', () => {
+    const win = toggleWindow({ focused: false });
+    const c = new PanelController(win as never);
+    c.toggle(() => true);
+    expect(win.minimize).toHaveBeenCalled();
+  });
+  it('ほかのアプリが前面なら、手前に出す', () => {
+    const win = toggleWindow({ focused: false });
+    const c = new PanelController(win as never);
+    c.toggle(() => false);
+    expect(win.minimize).not.toHaveBeenCalled();
+    expect(win.focus).toHaveBeenCalled();
+  });
+});
