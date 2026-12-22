@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { calls, lastSaved, lastSavedOrNull, openDialog } from './fixtures';
+import { calls, configWith, lastSaved, lastSavedOrNull, openDialog, openPanel } from './fixtures';
 
 test('system preset fills label and saves target', async ({ page }) => {
   await openDialog(page, { id: 'a', label: '新しいグリッド', target: null });
@@ -176,4 +176,71 @@ test('Esc that cancels a Japanese IME conversion does not close the dialog', asy
   await expect(page.getByTestId('tile-dialog')).toBeVisible();
   await page.getByTestId('dialog-save').click();
   expect((await lastSaved(page)).tiles[0].trigger).toBe('single');
+});
+
+test('新規は「グリッドに追加」、既存は「グリッドを編集」、× で閉じる', async ({ page }) => {
+  await openPanel(page, { config: configWith([{ id: 'a', label: '電卓' }]) });
+  await page.getByTestId('add-tile').click();
+  await expect(page.getByTestId('dialog-title')).toHaveText('グリッドに追加');
+  await page.getByTestId('dialog-close').click();
+  await expect(page.getByTestId('tile-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('tile')).toHaveCount(1); // × でも作りかけは消える
+
+  await page.getByTestId('edit-toggle').click();
+  await page.locator('[data-tile-id="a"]').dblclick();
+  await expect(page.getByTestId('dialog-title')).toHaveText('グリッドを編集');
+  await page.getByTestId('dialog-close').click();
+  await expect(page.getByTestId('tile-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('tile')).toHaveCount(1);
+});
+
+test('プリセット一覧とアプリ一覧に Windows のアイコン（取れなければ記号）を出す', async ({ page }) => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const apps = [
+    { name: 'Editor', appId: 'Editor.App', exePath: 'C:\\Editor\\editor.exe' },
+    { name: 'NoIcon', appId: 'NoIcon.App' },
+  ];
+  await openDialog(page, { id: 'a', target: null }, {
+    apps,
+    tileInfo: {
+      [JSON.stringify({ kind: 'system', presetId: 'settings-home' })]: { icon: PNG, isDir: null, location: null },
+      [JSON.stringify({ kind: 'app', appId: 'Editor.App', name: 'Editor', exePath: 'C:\\Editor\\editor.exe' })]: { icon: PNG, isDir: null, location: null },
+    },
+  });
+  await page.getByTestId('tab-system').click();
+  await expect(page.locator('[data-testid=preset-settings-home] [data-testid=item-icon] img')).toHaveAttribute('src', PNG);
+  await expect(page.locator('[data-testid=preset-taskmgr] [data-testid=item-icon] .sym')).toHaveText('monitoring');
+  await page.getByTestId('tab-app').click();
+  await expect(page.locator('[data-app-id="Editor.App"] [data-testid=item-icon] img')).toHaveAttribute('src', PNG);
+  await expect(page.locator('[data-app-id="NoIcon.App"] [data-testid=item-icon] .sym')).toHaveText('apps');
+  await expect(page.locator('[data-app-id="NoIcon.App"]')).toContainText('NoIcon');
+});
+
+test('種類の切り替えは上の帯のタブと同じ見た目（選択中は黒地）', async ({ page }) => {
+  await openDialog(page, { id: 'a', target: null });
+  await page.getByTestId('tab-system').click();
+  await expect(page.getByTestId('tab-system')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await expect(page.getByTestId('tab-system')).toHaveCSS('color', 'rgb(226, 226, 226)');
+  await expect(page.getByTestId('tab-url')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const bar = await page.locator('[data-testid=tile-dialog] .tabs').evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bar).toBe('rgb(238, 238, 238)'); // 上の帯の種類タブと同じ #EEEEEE の地
+});
+
+test('ダイアログの後ろは黒 40% の幕、ダイアログは角 12px、入力欄は線が #C6C6C6 でフォーカスで黒', async ({ page }) => {
+  await openDialog(page, { id: 'a', target: null });
+  await expect(page.locator('.dialog-backdrop')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.4)');
+  await expect(page.getByTestId('tile-dialog')).toHaveCSS('border-top-left-radius', '12px');
+  const input = page.getByTestId('label-input');
+  await expect(input).toHaveCSS('border-top-color', 'rgb(198, 198, 198)');
+  await expect(input).toHaveCSS('border-top-left-radius', '4px');
+  await input.focus();
+  await expect(input).toHaveCSS('border-top-color', 'rgb(0, 0, 0)');
+  await expect(page.getByTestId('dialog-save')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await expect(page.getByTestId('dialog-cancel')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
+
+test('種類の切り替えの名前は上の帯のタブと同じ', async ({ page }) => {
+  await openDialog(page, { id: 'a', target: null });
+  await expect(page.getByTestId('tab-system')).toHaveText('Windows 機能');
+  await expect(page.getByTestId('tab-path')).toHaveText('ファイル・フォルダー');
 });

@@ -405,6 +405,7 @@ export function App() {
         <TileDialog
           key={dialogTile.id}
           tile={dialogTile}
+          isNew={dialogTile.id === pendingNewId}
           takenHotkeys={[
             config.settings.panelHotkey,
             ...config.tiles.flatMap((t) => (t.id !== dialogTile.id && t.hotkey ? [t.hotkey] : [])),

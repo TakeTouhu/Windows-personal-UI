@@ -4,6 +4,8 @@ import type { InstalledApp, Target, Tile, Trigger } from '../shared/types';
 import { isLaunchableUrl, normalizeUrlInput } from '../shared/url';
 import { api } from './api';
 import { HotkeyInput, isHotkeyTaken } from './HotkeyInput';
+import { Sym } from './Sym';
+import { useTileInfo } from './tileInfoCache';
 import { describeTarget, labelFromPath, labelFromUrl, naturalLabel, NEW_TILE_LABEL } from './labels';
 
 type Tab = 'app' | 'system' | 'path' | 'url';
@@ -11,8 +13,8 @@ type AppTarget = Extract<Target, { kind: 'app' }>;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'app', label: 'アプリ' },
-  { id: 'system', label: 'Windows の機能' },
-  { id: 'path', label: 'ファイル・フォルダ' },
+  { id: 'system', label: 'Windows 機能' },
+  { id: 'path', label: 'ファイル・フォルダー' },
   { id: 'url', label: 'URL' },
 ];
 
@@ -39,14 +41,58 @@ const fold = (s: string) => s.normalize('NFKC').toLowerCase();
 
 interface Props {
   tile: Tile;
+  /** 「追加」やドラッグで作ったばかりのグリッド（見出しが「グリッドに追加」になる） */
+  isNew?: boolean;
   /** このグリッドに使えないホットキー（ほかのグリッドとパネル用） */
   takenHotkeys: string[];
   onCancel(): void;
   onSave(tile: Tile): void;
 }
 
-/** グリッドの登録ダイアログ。開く対象・表示名・色・呼び出し方・ホットキーを決める。 */
-export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
+/** グリッドの登録ダイアログ。開く対象・表示名・呼び出し方・ホットキーを決める。 */
+/** 一覧の項目の左に出す Windows のアイコン。画面に入ってから問い合わせる（アプリが多くても本体を待たせない） */
+function ItemIcon({ target, symbol }: { target: Target; symbol: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setSeen(true);
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setSeen(true);
+        io.disconnect();
+      }
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  const icon = useTileInfo(seen ? target : null)?.icon;
+  return (
+    <span class="item-icon" data-testid="item-icon" aria-hidden="true" ref={ref}>
+      {icon ? <img src={icon} alt="" draggable={false} /> : <Sym name={symbol} size={18} />}
+    </span>
+  );
+}
+
+/** ダイアログの見出しと右上の × */
+export function DialogHead({ title, onClose }: { title: string; onClose(): void }) {
+  return (
+    <div class="dialog-head">
+      <div class="dialog-title" data-testid="dialog-title">
+        {title}
+      </div>
+      <button type="button" class="icon-button icon-button--plain dialog-x" data-testid="dialog-close" aria-label="閉じる" title="閉じる" onClick={onClose}>
+        <Sym name="close" />
+      </button>
+    </div>
+  );
+}
+
+export function TileDialog({ tile, isNew = false, takenHotkeys, onCancel, onSave }: Props) {
   const t0 = tile.target;
   const [tab, setTab] = useState<Tab>(t0?.kind ?? 'system');
   const [label, setLabel] = useState(tile.label);
@@ -127,7 +173,7 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
 
   return (
     <div class="dialog-backdrop">
-      <div class="dialog" data-testid="tile-dialog" role="dialog" aria-modal="true" aria-label="グリッドの登録" ref={dialogRef}>
+      <div class="dialog" data-testid="tile-dialog" role="dialog" aria-modal="true" aria-label={isNew ? 'グリッドに追加' : 'グリッドを編集'} ref={dialogRef}>
         <form
           class="dialog-form"
           onSubmit={(e) => {
@@ -135,7 +181,7 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
             save();
           }}
         >
-          <div class="dialog-title">グリッドの登録</div>
+          <DialogHead title={isNew ? 'グリッドに追加' : 'グリッドを編集'} onClose={onCancel} />
           <div class="dialog-current" data-testid="dialog-target">
             登録先: {describeTarget(target)}
           </div>
@@ -186,7 +232,8 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
                           autoLabel(a.name);
                         }}
                       >
-                        {a.name}
+                        <ItemIcon target={appTarget(a)} symbol="apps" />
+                        <span class="item-name">{a.name}</span>
                       </button>
                     ))
                   )}
@@ -212,10 +259,8 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
                             autoLabel(p.label);
                           }}
                         >
-                          <span class="preset-glyph sym" aria-hidden="true">
-                            {p.symbol}
-                          </span>
-                          {p.label}
+                          <ItemIcon target={{ kind: 'system', presetId: p.id }} symbol={p.symbol} />
+                          <span class="item-name">{p.label}</span>
                         </button>
                       ))}
                     </div>
@@ -246,7 +291,7 @@ export function TileDialog({ tile, takenHotkeys, onCancel, onSave }: Props) {
                     ファイルを選ぶ
                   </button>
                   <button type="button" data-testid="browse-folder" onClick={() => void browse('folder')}>
-                    フォルダを選ぶ
+                    フォルダーを選ぶ
                   </button>
                 </div>
                 <label class="field">

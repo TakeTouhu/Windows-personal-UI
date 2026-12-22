@@ -120,3 +120,18 @@ test('cancelled export says nothing; a failed export is reported', async ({ page
   await page.getByTestId('settings-export').click();
   await expect(page.getByTestId('toast')).toHaveText('書き出せませんでした');
 });
+
+test('設定: 見出しと × があり、大きさは横幅で 720〜1600、隠す設定はない', async ({ page }) => {
+  await openPanel(page, { config: configWith([]) });
+  await page.getByTestId('open-settings').click();
+  const dlg = page.getByTestId('settings-dialog');
+  await expect(dlg.getByTestId('dialog-title')).toHaveText('設定');
+  await expect(dlg).toContainText('パネルの横幅');
+  await expect(page.getByTestId('settings-size')).toHaveAttribute('min', '720');
+  await expect(page.getByTestId('settings-size')).toHaveAttribute('max', '1600');
+  await expect(page.getByTestId('settings-hide-on-blur')).toHaveCount(0);
+  await expect(page.getByTestId('settings-hide-after-launch')).toHaveCount(0);
+  await expect(dlg).toHaveCSS('border-top-left-radius', '12px');
+  await dlg.getByTestId('dialog-close').click();
+  await expect(dlg).toHaveCount(0);
+});

@@ -469,7 +469,10 @@ button:disabled { cursor: default; }
   user-select: text;
   -webkit-user-select: text;
 }
+.dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 2px; }
 .dialog-title { font-family: var(--font-head); font-size: 18px; font-weight: 600; color: var(--c-strong); }
+.dialog .dialog-x { width: 32px; height: 32px; padding: 0; margin-right: -6px; border-color: transparent; background: transparent; color: var(--c-sub); }
+.dialog .dialog-x:hover { background: var(--c-low); color: var(--c-strong); border-color: transparent; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .dialog button {
   border: 1px solid var(--c-line);
@@ -485,7 +488,7 @@ button:disabled { cursor: default; }
 /* 登録ダイアログ */
 .dialog-form { display: contents; }
 /* 中身が多いときは本文だけをスクロールし、見出し・タブ・ボタンは縮めない */
-.dialog-title, .dialog-current, .tabs, .dialog-actions { flex: none; }
+.dialog-head, .dialog-current, .tabs, .dialog-actions { flex: none; }
 .dialog-current {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -494,17 +497,19 @@ button:disabled { cursor: default; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-low); align-self: flex-start; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-container); align-self: flex-start; }
 .dialog .tab {
+  height: 28px;
   border: none;
   border-radius: var(--r-control);
-  padding: 5px 14px;
+  padding: 0 14px;
+  font-weight: 500;
   background: transparent;
   color: var(--c-sub);
   font-size: 13px;
 }
 .dialog .tab:hover:not(.tab--active) { color: var(--c-strong); }
-.dialog .tab--active { background: var(--c-primary); color: var(--c-on-primary); }
+.dialog .tab--active, .dialog .tab--active:hover:not(:disabled) { background: var(--c-primary); color: var(--c-on-primary); }
 .dialog-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -534,7 +539,21 @@ button:disabled { cursor: default; }
   border: 1px solid var(--c-line);
   border-radius: var(--r-control);
 }
-.dialog .app-item { border: none; border-radius: 0; padding: 7px 10px; text-align: left; background: transparent; display: flex; align-items: center; gap: 8px; }
+.dialog .app-item { flex: none; border: none; border-radius: 0; padding: 6px 10px; text-align: left; background: transparent; display: flex; align-items: center; gap: 10px; }
+.item-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  background: var(--c-low);
+  color: var(--c-text);
+}
+.item-icon img { width: 18px; height: 18px; object-fit: contain; }
+.item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dialog .app-item:hover { background: var(--c-low); }
 .dialog .app-item[aria-pressed='true'],
 .dialog .preset[aria-pressed='true'] { background: var(--c-container); box-shadow: inset 0 0 0 1px var(--c-strong); }
@@ -546,14 +565,13 @@ button:disabled { cursor: default; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 5px 8px;
   font-size: 12px;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.preset-glyph { flex: none; font-size: 18px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .common-fields { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--c-line); }
 .button-row { display: flex; flex-wrap: wrap; gap: 6px; }

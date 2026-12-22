@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { PANEL_MAX, PANEL_MIN, type Config, type Settings } from '../shared/types';
+import { DialogHead } from './TileDialog';
 import { HotkeyInput, isHotkeyTaken } from './HotkeyInput';
 
 interface Props {
@@ -41,14 +42,14 @@ export function SettingsDialog({ config, onChange, onExport, onImport, onClose }
   return (
     <div class="dialog-backdrop">
       <div class="dialog" data-testid="settings-dialog" role="dialog" aria-modal="true" aria-label="設定">
-        <div class="dialog-title">設定</div>
+        <DialogHead title="設定" onClose={onClose} />
         <div class="dialog-body">
           <div class="field">
             <span>パネルを呼び出すホットキー</span>
             <HotkeyInput value={hotkeyDraft ?? settings.panelHotkey} onChange={changeHotkey} taken={taken} testId="settings-hotkey" allowClear={false} />
           </div>
           <div class="field">
-            <span>パネルの大きさ</span>
+            <span>パネルの横幅</span>
             <div class="size-row">
               <input
                 type="range"
