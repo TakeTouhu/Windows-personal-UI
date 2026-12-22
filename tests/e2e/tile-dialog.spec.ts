@@ -244,3 +244,11 @@ test('種類の切り替えの名前は上の帯のタブと同じ', async ({ pa
   await expect(page.getByTestId('tab-system')).toHaveText('Windows 機能');
   await expect(page.getByTestId('tab-path')).toHaveText('ファイル・フォルダー');
 });
+
+test('ダイアログを開いている間は、上の帯のドラッグ領域が効かない（Windows でタブが押せるように）', async ({ page }) => {
+  await openDialog(page, { id: 'a', target: null });
+  const region = (sel: string) =>
+    page.locator(sel).evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region') || (getComputedStyle(el) as unknown as { webkitAppRegion?: string }).webkitAppRegion || '');
+  expect(await region('.header')).toBe('drag');
+  expect(await region('.dialog-backdrop')).toBe('no-drag');
+});

@@ -53,15 +53,26 @@ export function createTileInfoResolver(deps: TileInfoDeps): (target: Target) => 
     const preset = target.kind === 'system' ? findPreset(target.presetId) : undefined;
     const location = preset?.folder ? await safe(() => deps.knownFolder(preset.folder!), null) : null;
 
+    // stat は別スレッドで動くが、シェルへの問い合わせは本体を止める。つながらないネットワークの場所などで
+    // 何十秒も固まらないよう、ファイルのパスは先に stat で確かめ、見つからないものには問い合わせない
+    const stats = new Map<string, 'dir' | 'file' | null>();
+    const statOf = async (p: string) => {
+      if (!stats.has(p)) stats.set(p, await safe(() => deps.stat(p), null));
+      return stats.get(p)!;
+    };
+
     let isDir: boolean | null = null;
     if (target.kind === 'path') {
-      const st = await safe(() => deps.stat(target.path), null);
+      const st = await statOf(target.path);
       isDir = st === 'dir' ? true : st === 'file' ? false : null;
     } else if (preset?.kind === 'DIR') {
       isDir = true;
     }
 
-    const sources = iconSourcesFor(target, deps.systemRoot);
+    const sources: string[] = [];
+    for (const s of iconSourcesFor(target, deps.systemRoot)) {
+      if (!isFilePath(s) || (await statOf(s)) !== null) sources.push(s);
+    }
     if (location) sources.push(location);
 
     let icon: string | null = null;

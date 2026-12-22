@@ -446,6 +446,8 @@ button:disabled { cursor: default; }
 
 /* ダイアログ */
 .dialog-backdrop {
+  /* 上の帯はウィンドウのドラッグ領域。Electron は重なり順を見ないので、ダイアログの間はここで打ち消す */
+  -webkit-app-region: no-drag;
   position: absolute;
   inset: 0;
   background: var(--scrim);

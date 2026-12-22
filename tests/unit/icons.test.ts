@@ -9,7 +9,7 @@ function fakeDeps(over: Partial<TileInfoDeps> = {}): TileInfoDeps {
   return {
     shellIcon: () => null,
     fileIcon: async () => null,
-    stat: async () => null,
+    stat: async () => 'file',
     knownFolder: () => null,
     systemRoot: 'C:\\Windows',
     ...over,
@@ -135,5 +135,26 @@ describe('shellIconBitmap', () => {
   test.runIf(process.platform === 'win32')('Windows では shell: の名前（ダウンロード）と存在しないパスを扱える', () => {
     expect(shellIconBitmap('shell:Downloads', 64)).not.toBeNull();
     expect(shellIconBitmap('C:\\no\\such\\file.exe', 64)).toBeNull();
+  });
+});
+
+describe('つながらない場所のアイコン（本体を止めない）', () => {
+  test('見つからないパス（切れたネットワークドライブなど）にはシェルもファイルのアイコンも問い合わせない', async () => {
+    const shellIcon = vi.fn(() => PNG);
+    const fileIcon = vi.fn(async () => pngUrl);
+    const resolve = createTileInfoResolver(fakeDeps({ shellIcon, fileIcon, stat: async () => null }));
+    const info = await resolve({ kind: 'path', path: '\\\\nas\\share\\メモ.txt' });
+    expect(info.icon).toBeNull();
+    expect(shellIcon).not.toHaveBeenCalled();
+    expect(fileIcon).not.toHaveBeenCalled();
+  });
+
+  test('アプリのショートカットや exe が見つからなければ、アプリ ID だけで問い合わせる', async () => {
+    const shellIcon = vi.fn((_name: string) => null);
+    const resolve = createTileInfoResolver(
+      fakeDeps({ shellIcon, stat: async (p) => (p === 'C:\\ok.exe' ? 'file' : null) }),
+    );
+    await resolve({ kind: 'app', appId: 'A!b', name: 'A', lnkPath: 'Z:\\gone.lnk', exePath: 'C:\\ok.exe' });
+    expect(shellIcon.mock.calls.map((c) => c[0])).toEqual(['shell:AppsFolder\\A!b', 'C:\\ok.exe']);
   });
 });
