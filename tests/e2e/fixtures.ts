@@ -46,8 +46,8 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
         rec('launch', [id]);
         return o.launchResult ?? { ok: true, focused: false };
       },
-      hidePanel: () => rec('hidePanel', []),
-      setEditing: (b: boolean) => rec('setEditing', [b]),
+      minimize: () => rec('minimize', []),
+      close: () => rec('close', []),
       listInstalledApps: async () => {
         rec('listInstalledApps', []);
         return o.apps ?? [];

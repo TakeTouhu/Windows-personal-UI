@@ -2,29 +2,41 @@ import { BrowserWindow, screen } from 'electron';
 import path from 'node:path';
 import type { PanelEvent } from '../shared/api';
 import { IPC } from '../shared/ipc';
-import { panelBounds, type Box } from './panelGeometry';
-import type { Settings } from '../shared/types';
+import type { Point, Settings } from '../shared/types';
+import { placeWindow, windowSize, type Box } from '../shared/windowFit';
 
-export function createPanelWindow(size: number): BrowserWindow {
+/** ウィンドウを動かしてから位置を保存するまでの待ち時間 */
+const MOVE_SAVE_DELAY_MS = 500;
+
+/** 保存位置と画面の構成から、ウィンドウの位置・大きさ・縮小率を決める */
+function fit(settings: Settings, saved: Point | null): { bounds: Box; zoom: number } {
+  const displays = screen.getAllDisplays().map((d) => d.workArea);
+  const fallback = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  return placeWindow(windowSize(settings.panelSize), saved, displays, fallback);
+}
+
+export function createPanelWindow(settings: Settings, icon: string): BrowserWindow {
+  const { bounds, zoom } = fit(settings, settings.windowPosition);
   const win = new BrowserWindow({
-    width: size,
-    height: size,
+    ...bounds,
     frame: false,
-    transparent: true,
+    transparent: false,
+    backgroundColor: '#FFFFFF',
     resizable: false,
     show: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
+    skipTaskbar: false,
+    alwaysOnTop: settings.alwaysOnTop,
     fullscreenable: false,
     maximizable: false,
-    minimizable: false,
+    minimizable: true,
     title: 'マイパネル',
-    backgroundColor: '#00000000',
+    icon,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      zoomFactor: zoom,
     },
   });
   // ファイルのドロップやリンクで、パネルの画面が別のページに切り替わらないようにする
@@ -33,65 +45,77 @@ export function createPanelWindow(size: number): BrowserWindow {
   return win;
 }
 
-/** パネルの表示・非表示と、外クリックで隠す条件を管理する */
+/** 常に表示するパネルのウィンドウ。最小化・復帰・常に手前・大きさ・位置の記録を受け持つ */
 export class PanelController {
-  private editing = false;
-  private dialogDepth = 0;
+  private moveTimer: ReturnType<typeof setTimeout> | null = null;
+  private applying = false;
 
-  constructor(
-    private readonly win: BrowserWindow,
-    private readonly getSettings: () => Settings,
-  ) {
+  constructor(private readonly win: BrowserWindow) {
+    win.on('minimize', () => this.send({ type: 'hidden' }));
+    win.on('restore', () => this.send({ type: 'shown' }));
   }
 
-  show(): void {
-    const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    this.setBounds(panelBounds(this.getSettings().panelSize, workArea));
-    this.win.show();
-    this.win.focus();
-    this.send({ type: 'shown' });
-  }
-
-  hide(): void {
-    if (!this.win.isVisible()) return;
-    this.win.hide();
-    this.send({ type: 'hidden' });
-  }
-
-  toggle(): void {
-    if (this.win.isVisible()) this.hide();
-    else this.show();
-  }
-
-  setSize(px: number): void {
-    const b = this.win.getBounds();
-    const next = panelBounds(px, screen.getDisplayMatching(b).workArea, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
-    if (next.x === b.x && next.y === b.y && next.width === b.width && next.height === b.height) return;
-    this.setBounds(next);
-  }
-
-  setEditing(editing: boolean): void {
-    this.editing = editing;
-  }
-
-  /** ネイティブのダイアログを出している間は、外クリック扱いで隠さない */
-  async withDialog<T>(fn: () => Promise<T>): Promise<T> {
-    this.dialogDepth++;
-    try {
-      return await fn();
-    } finally {
-      this.dialogDepth--;
+  /** 起動時に表示する。サインイン時の自動起動ではフォーカスを奪わない */
+  showAtStartup(focus: boolean): void {
+    if (focus) {
+      this.win.show();
+      this.win.focus();
+    } else {
+      this.win.showInactive();
     }
+  }
+
+  restore(): void {
+    if (this.win.isMinimized()) this.win.restore();
+    if (!this.win.isVisible()) this.win.show();
+    this.win.focus();
+  }
+
+  minimize(): void {
+    this.win.minimize();
+  }
+
+  /** パネル用ホットキー: 最小化中か、ほかのウィンドウが手前なら出す。手前に出ていれば最小化する */
+  toggle(): void {
+    if (this.win.isMinimized() || !this.win.isVisible() || !this.win.isFocused()) this.restore();
+    else this.minimize();
+  }
+
+  /** 設定の「常に手前」と横幅を反映する。位置は今の場所を保つ（はみ出すなら内側へ） */
+  apply(settings: Settings): void {
+    if (this.win.isAlwaysOnTop() !== settings.alwaysOnTop) this.win.setAlwaysOnTop(settings.alwaysOnTop);
+    const cur = this.win.getBounds();
+    const { bounds, zoom } = fit(settings, { x: cur.x, y: cur.y });
+    if (bounds.width !== cur.width || bounds.height !== cur.height || bounds.x !== cur.x || bounds.y !== cur.y) {
+      this.applying = true;
+      // サイズ変更不可のウィンドウは OS によって setBounds が効かないため、一時的に許可する
+      this.win.setResizable(true);
+      this.win.setBounds(bounds);
+      this.win.setResizable(false);
+      this.applying = false;
+    }
+    if (this.win.webContents.getZoomFactor() !== zoom) this.win.webContents.setZoomFactor(zoom);
+  }
+
+  /** ユーザーがウィンドウを動かしたら、少し待ってから位置を知らせる */
+  onMoved(cb: (p: Point) => void): void {
+    this.win.on('moved', () => this.scheduleMoved(cb));
+    // Linux など moved が来ない環境もあるので move でも拾う
+    this.win.on('move', () => this.scheduleMoved(cb));
   }
 
   send(e: PanelEvent): void {
     if (!this.win.isDestroyed()) this.win.webContents.send(IPC.event, e);
   }
 
-  private setBounds(bounds: Box): void {
-    // サイズ変更不可のウィンドウは OS によって setBounds が効かないため、一時的に許可する
-    this.win.setResizable(true);
-    this.win.setBounds(bounds);
-    this.win.setResizable(false);
+  private scheduleMoved(cb: (p: Point) => void): void {
+    if (this.applying || this.win.isMinimized()) return;
+    if (this.moveTimer) clearTimeout(this.moveTimer);
+    this.moveTimer = setTimeout(() => {
+      this.moveTimer = null;
+      if (this.win.isDestroyed() || this.win.isMinimized()) return;
+      const b = this.win.getBounds();
+      cb({ x: b.x, y: b.y });
+    }, MOVE_SAVE_DELAY_MS);
   }
 }

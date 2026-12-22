@@ -51,7 +51,6 @@ export function App() {
 
   const changeMode = useCallback((m: Mode) => {
     setMode((cur) => {
-      if (cur !== m) api.setEditing(m === 'edit');
       return m;
     });
     if (m === 'normal') {
@@ -105,8 +104,8 @@ export function App() {
       if (dialogTileId) setDialogTileId(null);
       else if (settingsOpen) setSettingsOpen(false);
       else if (match) setMatch(null);
-      else if (mode === 'normal') api.hidePanel();
-      else setSelectedId(null);
+      // 通常モードの Esc では何もしない（パネルは常に表示する）
+      else if (mode === 'edit') setSelectedId(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

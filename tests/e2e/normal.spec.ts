@@ -15,21 +15,21 @@ test('double trigger: single click does nothing, double click launches and hides
   expect(await calls(page, 'launch')).toEqual([]);
   await page.getByTestId('tile').dblclick();
   await expect.poll(() => calls(page, 'launch')).toEqual([['a']]);
-  expect(await calls(page, 'hidePanel')).toEqual([]); // 起動してもパネルは出たまま
+  expect(await calls(page, 'minimize')).toEqual([]); // 起動してもパネルは出たまま
 });
 
 test('single trigger launches on click and keeps the panel', async ({ page }) => {
   await openPanel(page, { config: configWith([{ id: 'a', trigger: 'single' }]) });
   await page.getByTestId('tile').click();
   await expect.poll(() => calls(page, 'launch')).toEqual([['a']]);
-  expect(await calls(page, 'hidePanel')).toEqual([]);
+  expect(await calls(page, 'minimize')).toEqual([]);
 });
 
 test('launch failure shows a toast and keeps the panel', async ({ page }) => {
   await openPanel(page, { config: configWith([{ id: 'a' }]), launchResult: { ok: false, error: 'ENOENT' } });
   await page.getByTestId('tile').dblclick();
   await expect(page.getByTestId('toast')).toHaveText('起動できませんでした: ENOENT');
-  expect(await calls(page, 'hidePanel')).toEqual([]);
+  expect(await calls(page, 'minimize')).toEqual([]);
 });
 
 test('unassigned tile does not launch', async ({ page }) => {
@@ -38,11 +38,12 @@ test('unassigned tile does not launch', async ({ page }) => {
   expect(await calls(page, 'launch')).toEqual([]);
 });
 
-test('Esc hides the panel', async ({ page }) => {
+test('Esc in normal mode does not minimize the always-shown panel', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
   await expect(page.getByTestId('panel')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(() => calls(page, 'hidePanel')).toHaveLength(1);
+  await page.waitForTimeout(200);
+  expect(await calls(page, 'minimize')).toEqual([]);
 });
 
 test('startup notice and failed hotkeys are shown', async ({ page }) => {
@@ -56,15 +57,12 @@ test('startup notice and failed hotkeys are shown', async ({ page }) => {
   await expect(page.getByTestId('toast')).toContainText('ホットキー「Ctrl + Alt + K」を登録できませんでした（他のアプリが使用中の可能性があります）');
 });
 
-test('edit toggle and tray event enter edit mode', async ({ page }) => {
+test('edit toggle enters edit mode and done leaves it', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
   await page.getByTestId('edit-toggle').click();
   await expect(page.getByTestId('toolbar')).toBeVisible();
-  await expect.poll(() => calls(page, 'setEditing')).toEqual([[true]]);
   await page.getByTestId('toolbar-done').click();
   await expect(page.getByTestId('toolbar')).toBeHidden();
-  await emit(page, { type: 'enter-edit' });
-  await expect(page.getByTestId('toolbar')).toBeVisible();
 });
 
 test('grid tiles have almost square corners and thin gaps', async ({ page }) => {

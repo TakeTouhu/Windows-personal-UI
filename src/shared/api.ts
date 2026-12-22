@@ -9,7 +9,7 @@ export interface AppState {
   config: Config;
   notice: string | null;
   hotkeyStatus: HotkeyStatus;
-  /** 今パネルが表示されているか（隠れたまま起動したときは false） */
+  /** 今パネルが見えているか（最小化されていなければ true） */
   visible: boolean;
 }
 
@@ -18,8 +18,10 @@ export interface PanelApi {
   getState(): Promise<AppState>;
   saveConfig(config: Config): Promise<HotkeyStatus>;
   launch(tileId: string): Promise<LaunchResult>;
-  hidePanel(): void;
-  setEditing(editing: boolean): void;
+  /** パネルのウィンドウを最小化する（タスクバーから戻せる） */
+  minimize(): void;
+  /** アプリを終了する */
+  close(): void;
   listInstalledApps(): Promise<InstalledApp[]>;
   /** 登録先のアイコン（Windows のシェルから）・フォルダーかどうか・実際の場所 */
   getTileInfo(target: Target): Promise<TargetInfo>;

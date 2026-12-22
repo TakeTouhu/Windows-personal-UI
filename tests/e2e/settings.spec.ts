@@ -34,7 +34,7 @@ test('Esc closes the settings dialog', async ({ page }) => {
   await page.getByTestId('settings-close').focus();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings-dialog')).toBeHidden();
-  expect(await calls(page, 'hidePanel')).toEqual([]);
+  expect(await calls(page, 'minimize')).toEqual([]);
 });
 
 test('panel hotkey must not clash with a tile hotkey', async ({ page }) => {

@@ -10,9 +10,9 @@ import { registerIpc } from './ipc';
 import { launch, splitArgs, type LaunchDeps } from './launcher';
 import { loginItemPath } from './loginItem';
 import { createPanelWindow, PanelController } from './panelWindow';
+import { keepMainPosition } from '../shared/windowFit';
 import { ConfigStore } from './store';
 import { spawnDetached } from './spawnDetached';
-import { createTray } from './tray';
 import { focusExistingWindow } from './win/focusWindow';
 import { listInstalledApps } from './win/installedApps';
 import { shellExecute } from './win/shellExecute';
@@ -36,6 +36,9 @@ const registrar: HotkeyRegistrar = {
 };
 
 let panel: PanelController | null = null;
+
+/** サインイン時の自動起動で付ける引数 */
+const STARTUP_ARG = '--startup';
 
 const tileInfo = createTileInfoResolver({
   // Windows ではエクスプローラーと同じアイコン。それ以外の OS では使えないので null
@@ -62,9 +65,13 @@ function start(): void {
   let config: Config = loaded.config;
   let hotkeyStatus: HotkeyStatus = { panel: true, failedTileIds: [] };
 
-  const win = createPanelWindow(config.settings.panelSize);
-  const controller = new PanelController(win, () => config.settings);
+  const win = createPanelWindow(config.settings, path.join(__dirname, '..', 'build', 'icon.png'));
+  const controller = new PanelController(win);
   panel = controller;
+  controller.onMoved((p) => {
+    config = { ...config, settings: { ...config.settings, windowPosition: p } };
+    store.save(config);
+  });
 
   const launchTile = async (id: string) => {
     const tile = config.tiles.find((t) => t.id === id);
@@ -87,7 +94,7 @@ function start(): void {
       app.setLoginItemSettings({
         openAtLogin: config.settings.launchAtLogin,
         path: loginItemPath(process.env, process.execPath),
-        args: ['--hidden'],
+        args: [STARTUP_ARG],
       });
     }
   };
@@ -97,12 +104,13 @@ function start(): void {
   registerIpc({
     win,
     panel: controller,
-    getState: (): AppState => ({ config, notice: loaded.notice, hotkeyStatus, visible: win.isVisible() }),
+    getState: (): AppState => ({ config, notice: loaded.notice, hotkeyStatus, visible: win.isVisible() && !win.isMinimized() }),
     getConfig: () => config,
     applyConfig: (next) => {
-      config = next;
+      // ウィンドウ位置は本体が記録したものが正しい。画面側の設定に入っている位置は古いことがある
+      config = keepMainPosition(next, config);
       store.save(config);
-      controller.setSize(config.settings.panelSize);
+      controller.apply(config.settings);
       applyLoginItem();
       hotkeyStatus = registerHotkeys();
       return hotkeyStatus;
@@ -131,41 +139,23 @@ function start(): void {
 
   hotkeyStatus = registerHotkeys();
 
-  try {
-    createTray({
-      toggle: () => controller.toggle(),
-      show: () => controller.show(),
-      enterEdit: () => {
-        controller.show();
-        controller.send({ type: 'enter-edit' });
-      },
-      openSettings: () => {
-        controller.show();
-        controller.send({ type: 'open-settings' });
-      },
-      quit: () => app.quit(),
-    });
-  } catch {
-    // トレイが使えない環境でも、ホットキーでパネルは呼び出せる
-  }
-
   void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  if (!process.argv.includes('--hidden')) win.once('ready-to-show', () => controller.show());
+  // サインイン時の自動起動（以前の版の --hidden も同じ扱い）では、フォーカスを奪わずに表示する
+  const atLogin = process.argv.includes(STARTUP_ARG) || process.argv.includes('--hidden');
+  win.once('ready-to-show', () => controller.showAtStartup(!atLogin));
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => panel?.show());
-  app.on('window-all-closed', () => {
-    // トレイに常駐するので、ウィンドウが無くても終了しない
-  });
+  app.on('second-instance', () => panel?.restore());
+  app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => globalShortcut.unregisterAll());
   void app
     .whenReady()
     .then(start)
     .catch((e: unknown) => {
-      // 窓もトレイもないまま残り、二重起動の防止で再起動もできなくなるのを避ける
+      // 窓がないまま残り、二重起動の防止で再起動もできなくなるのを避ける
       dialog.showErrorBox('マイパネルを起動できませんでした', e instanceof Error ? e.message : String(e));
       app.exit(1);
     });
