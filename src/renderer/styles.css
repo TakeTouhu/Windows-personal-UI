@@ -316,6 +316,24 @@ button:disabled { cursor: default; }
 .tile-body--compact .tile-icon { width: 28px; height: 28px; }
 .tile-body--compact .tile-icon img { width: 18px; height: 18px; }
 .tile-body--compact .tile-label { max-width: 100%; font-size: 12px; text-align: center; }
+/* パネル上に表示: ふだんはアプリの窓の下。窓がないときだけ、状態と「開く」が見える */
+.tile-body--dock { justify-content: center; align-items: center; text-align: center; gap: 8px; border-style: dashed; }
+.tile-body--dock .tile-text { align-items: center; max-width: 100%; }
+.panel--normal .tile-body--dock { cursor: default; }
+.panel--normal .tile-body--dock:hover { border-color: var(--c-line); background: var(--c-surface); }
+.tile-body--dock.tile-body--icon .tile-text,
+.tile-body--dock.tile-body--compact .tile-sub { display: none; }
+.dock-open {
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--c-primary);
+  border-radius: var(--r-control);
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.dock-open:hover { background: var(--c-primary-hover); border-color: var(--c-primary-hover); }
 /* 横長: 左にアイコン、中央に名前と補足、右に種類と矢印 */
 .tile-body--wide { flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 12px 16px; }
 .tile-body--wide .tile-text { flex: 1; }
@@ -602,3 +620,7 @@ button:disabled { cursor: default; }
 .size-row input[type='range'] { flex: 1; accent-color: var(--c-primary); }
 .size-value { min-width: 64px; text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .field-note { font-size: 11px; color: var(--c-sub); }
+/* パネル上に表示するグリッドは、大きさにかかわらず中央にまとめる */
+.tile-body--dock.tile-body--wide { flex-direction: column; justify-content: center; }
+.tile-body--dock.tile-body--wide .tile-text { flex: none; }
+.tile-body--dock.tile-body--large .tile-text { margin-top: 0; }

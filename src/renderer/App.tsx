@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { applyQuickSize, findAddSpot, findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
 import type { SystemStats } from '../shared/stats';
 import { firstMatch, inCategory, matchesQuery, type Category } from '../shared/tileInfo';
-import { GRID_PAD, type QuickSize, type Config, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
+import { GRID_PAD, type QuickSize, type Config, type DockState, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
 import { api } from './api';
 import { Header } from './Header';
 import { labelFromPath, NEW_TILE_LABEL } from './labels';
@@ -66,6 +66,7 @@ export function App() {
   const [category, setCategory] = useState<Category>('all');
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [status, setStatus] = useState<StatusState>(EMPTY_STATUS);
+  const [dockStates, setDockStates] = useState<Record<string, DockState>>({});
   const searchRef = useRef<HTMLInputElement>(null);
 
   const visibleRef = useRef(panelVisible);
@@ -102,8 +103,9 @@ export function App() {
   );
 
   useEffect(() => {
-    api.getState().then(({ config, notice, hotkeyStatus, visible }) => {
+    api.getState().then(({ config, notice, hotkeyStatus, visible, dockStates }) => {
       setConfig(config);
+      setDockStates(dockStates ?? {});
       setPanelVisible(visible);
       visibleRef.current = visible;
       say(...(notice ? [info(notice)] : []), ...hotkeyFailures(config, hotkeyStatus));
@@ -112,8 +114,22 @@ export function App() {
       if (e.type === 'shown') setPanelVisible(true);
       if (e.type === 'hidden') setPanelVisible(false);
       if (e.type === 'panel-size') setConfig((c) => (c ? { ...c, settings: { ...c.settings, panelSize: e.panelSize } } : c));
+      if (e.type === 'dock-state') {
+        setDockStates(e.states);
+        if (e.notice) say(info(e.notice));
+      }
     });
   }, []);
+
+  // 編集モード・ダイアログ・設定・サイズ合わせのメニューの間は、貼り付けた窓を隠してもらう（検索では隠さない）
+  const dockBlocked = mode === 'edit' || dialogTileId !== null || settingsOpen || match !== null;
+  const sentBlocked = useRef<boolean | null>(null);
+  const loaded = config !== null;
+  useEffect(() => {
+    if (!loaded || sentBlocked.current === dockBlocked) return;
+    sentBlocked.current = dockBlocked;
+    api.setDockBlocked(dockBlocked);
+  }, [loaded, dockBlocked]);
 
   // メッセージ: 見えている間に MIN_SHOW_MS 経ったら次へ
   useEffect(() => {
@@ -381,6 +397,7 @@ export function App() {
           }}
           onGestureChange={setGesture}
           onDropFiles={dropFiles}
+          dockStates={dockStates}
         />
         {match?.kind === 'pick-ref' && (
           <div class="match-hint" data-testid="match-hint">

@@ -11,7 +11,7 @@ import {
   type ResizeEdges,
 } from '../shared/layout';
 import { tileLayout } from '../shared/tileInfo';
-import { GRID_H, GRID_W, MIN_TILE, QUICK_SIZES, SNAP_UNITS, type Point, type QuickSize, type Rect, type Tile } from '../shared/types';
+import { displayOf, GRID_H, GRID_W, MIN_TILE, QUICK_SIZES, SNAP_UNITS, type DockState, type Point, type QuickSize, type Rect, type Tile } from '../shared/types';
 import { TileView } from './TileView';
 
 export type Mode = 'normal' | 'edit';
@@ -31,6 +31,8 @@ interface Props {
   dimmed?: ReadonlySet<string>;
   /** 選んだグリッドを 1×1 / 2×1 / 2×2 にする */
   onQuickSize?(id: string, size: QuickSize): void;
+  /** パネル上に表示するグリッドの状態 */
+  dockStates?: Readonly<Record<string, DockState>>;
 }
 
 export const pctX = (v: number) => `${(v / GRID_W) * 100}%`;
@@ -181,6 +183,7 @@ export function Panel(props: Props) {
         const selected = mode === 'edit' && t.id === selectedId;
         const dragging = preview?.tileId === t.id;
         const dim = mode === 'normal' && !!props.dimmed?.has(t.id);
+        const docked = displayOf(t) === 'dock';
         return (
           <div
             key={t.id}
@@ -192,17 +195,18 @@ export function Panel(props: Props) {
             data-layout={tileLayout(t.w, t.h)}
             style={rectStyle(t)}
             onClick={(e) => {
-              if (mode === 'normal' && !dim && t.trigger === 'single' && e.detail <= 1) props.onActivate(t);
+              if (mode === 'normal' && !dim && !docked && t.trigger === 'single' && e.detail <= 1) props.onActivate(t);
             }}
             onDblClick={() => {
               if (mode === 'normal') {
-                if (!dim && t.trigger === 'double') props.onActivate(t);
+                // パネル上に表示するグリッドは、窓がないときの「開く」でだけ開く
+                if (!dim && !docked && t.trigger === 'double') props.onActivate(t);
               } else {
                 props.onOpenDialog(t.id);
               }
             }}
           >
-            <TileView tile={t} />
+            <TileView tile={t} dockState={props.dockStates?.[t.id]} onOpenDock={mode === 'normal' ? () => props.onActivate(t) : undefined} />
             {selected && !preview &&
               HANDLES.map(([name]) => <div key={name} class={`handle handle--${name}`} data-handle={name} data-testid={`handle-${name}`} />)}
             {selected && !preview && props.onQuickSize && (

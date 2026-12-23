@@ -1,6 +1,6 @@
 import { findPreset } from '../shared/presets';
 import { fallbackSymbol, formatHotkey, subtitle, tileKind, tileLayout, type TargetInfo, type TileKind } from '../shared/tileInfo';
-import type { Tile } from '../shared/types';
+import { displayOf, type DockState, type Tile } from '../shared/types';
 import { Sym } from './Sym';
 import { useTileInfo } from './tileInfoCache';
 
@@ -22,8 +22,53 @@ function Icon({ tile, kind, info }: { tile: Tile; kind: TileKind | null; info: T
   );
 }
 
+const DOCK_STATUS: Partial<Record<DockState, string>> = {
+  starting: '起動しています…',
+  closed: '閉じられています',
+  missing: '窓が見つかりません',
+  failed: '表示できませんでした',
+  taken: 'この窓は別のグリッドに表示中です',
+};
+/** 「開く」で開き直せる状態 */
+const CAN_OPEN: ReadonlySet<DockState | undefined> = new Set<DockState | undefined>(['closed', 'missing', 'failed', 'taken']);
+
+/** パネル上に表示するグリッド。ふだんはアプリの窓の下に隠れ、窓がないときだけ状態と「開く」が見える */
+function DockPlaceholder({ tile, icon, name, state, onOpen }: { tile: Tile; icon: preact.JSX.Element; name: string; state?: DockState; onOpen?(): void }) {
+  const status = state ? DOCK_STATUS[state] : undefined;
+  return (
+    <div class={`tile-body tile-body--dock tile-body--${tileLayout(tile.w, tile.h)}`} data-testid="dock-placeholder" data-state={state ?? ''} title={name}>
+      {icon}
+      <div class="tile-text">
+        <div class="tile-label" data-testid="tile-label">
+          {name}
+        </div>
+        {status && (
+          <div class="tile-sub" data-testid="dock-status">
+            {status}
+          </div>
+        )}
+      </div>
+      {CAN_OPEN.has(state) && onOpen && (
+        <button
+          type="button"
+          class="dock-open"
+          data-testid="dock-open"
+          data-no-gesture
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen();
+          }}
+          onDblClick={(e) => e.stopPropagation()}
+        >
+          開く
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** グリッドの中身。大きさ（目盛り）で並べ方を変える: icon / compact / normal / wide / large */
-export function TileView({ tile }: { tile: Tile }) {
+export function TileView({ tile, dockState, onOpenDock }: { tile: Tile; dockState?: DockState; onOpenDock?(): void }) {
   const info = useTileInfo(tile.target);
   const kind = tile.target ? tileKind(tile.target, info?.isDir ?? null) : null;
   const layout = tileLayout(tile.w, tile.h);
@@ -31,6 +76,7 @@ export function TileView({ tile }: { tile: Tile }) {
   const empty = !tile.target;
 
   const icon = <Icon tile={tile} kind={kind} info={info} />;
+  if (displayOf(tile) === 'dock') return <DockPlaceholder tile={tile} icon={icon} name={name} state={dockState} onOpen={onOpenDock} />;
   const kindLabel = kind && (
     <span class="tile-kind" data-testid="tile-kind">
       {kind}
