@@ -10,6 +10,10 @@ export interface FakeWin {
   border: number;
   min?: { width: number; height: number };
   failPlace?: boolean;
+  /** 応答なし（IsHungAppWindow） */
+  hung?: boolean;
+  /** 利用者がドラッグで動かしている・大きさを変えている最中 */
+  moving?: boolean;
 }
 
 export function fakeWin(hwnd: number, over: Partial<WinInfo> = {}, extra: Partial<FakeWin> = {}): FakeWin {
@@ -25,8 +29,14 @@ export function fakeApi(wins: FakeWin[]) {
   const calls: unknown[][] = [];
   let fg: Hwnd | null = null;
   const find = (h: Hwnd) => wins.find((w) => w.info.hwnd === h);
+  let listed = 0;
   const api: WinApi = {
-    list: () => wins.map((w) => ({ ...w.info })),
+    list: () => {
+      listed++;
+      return wins.map((w) => ({ ...w.info }));
+    },
+    isHung: (h) => !!find(h)?.hung,
+    inMoveSize: (h) => !!find(h)?.moving,
     exists: (h) => !!find(h),
     rect: (h) => {
       const w = find(h);
@@ -63,7 +73,7 @@ export function fakeApi(wins: FakeWin[]) {
     foreground: () => fg,
   };
   const of = (name: string) => calls.filter((c) => c[0] === name);
-  return { api, calls, of, wins, setForeground: (h: Hwnd | null) => (fg = h), clear: () => (calls.length = 0) };
+  return { api, calls, of, wins, setForeground: (h: Hwnd | null) => (fg = h), clear: () => (calls.length = 0), listed: () => listed };
 }
 
 export const GEOM: PanelGeom = { bounds: { x: 100, y: 50, width: 960, height: 938 }, zoom: 1, minimized: false, alwaysOnTop: false };

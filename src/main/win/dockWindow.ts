@@ -39,6 +39,10 @@ export interface WinApi {
   /** 前面化せずに、重なり順をいちばん上（常に手前の窓の下）にする */
   raise(h: Hwnd): void;
   isMinimized(h: Hwnd): boolean;
+  /** 応答なし（IsHungAppWindow）。応答しない窓を動かすと、こちらも返事を待って固まる */
+  isHung(h: Hwnd): boolean;
+  /** 利用者がタイトルバーや枠をドラッグして、動かしている・大きさを変えている最中 */
+  inMoveSize(h: Hwnd): boolean;
   /** 前面化しない最小化（SW_SHOWMINNOACTIVE） */
   minimize(h: Hwnd): void;
   /** 前面化せずに表示を戻す（SW_SHOWNOACTIVATE） */
@@ -56,6 +60,8 @@ const WS_EX_TOOLWINDOW = 0x80;
 const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 const DWMWA_CLOAKED = 14;
 const SW_SHOWMINNOACTIVE = 7;
+/** GetGUIThreadInfo: 窓を動かしている・大きさを変えている最中 */
+const GUI_INMOVESIZE = 0x2;
 const SW_SHOWNOACTIVATE = 4;
 const SW_RESTORE = 9;
 const HWND_TOP = 0;
@@ -100,6 +106,17 @@ function create(): WinApi {
   const kernel32 = koffi.load('kernel32.dll');
   const dwmapi = koffi.load('dwmapi.dll');
   koffi.struct('DOCK_RECT', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' });
+  koffi.struct('DOCK_GUITHREADINFO', {
+    cbSize: 'uint32_t',
+    flags: 'uint32_t',
+    hwndActive: 'intptr_t',
+    hwndFocus: 'intptr_t',
+    hwndCapture: 'intptr_t',
+    hwndMenuOwner: 'intptr_t',
+    hwndMoveSize: 'intptr_t',
+    hwndCaret: 'intptr_t',
+    rcCaret: 'DOCK_RECT',
+  });
   const EnumProc = koffi.proto('int __stdcall DockEnumProc(intptr_t hwnd, intptr_t lParam)');
   const f = (lib: { func(sig: string): Fn }, sig: string): Fn => lib.func(sig);
 
@@ -114,6 +131,8 @@ function create(): WinApi {
   const GetWindowTextW = f(user32, 'int __stdcall GetWindowTextW(intptr_t hwnd, uint16_t *buf, int max)');
   const GetClassNameW = f(user32, 'int __stdcall GetClassNameW(intptr_t hwnd, uint16_t *buf, int max)');
   const GetWindowThreadProcessId = f(user32, 'uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)');
+  const IsHungAppWindow = f(user32, 'int __stdcall IsHungAppWindow(intptr_t hwnd)');
+  const GetGUIThreadInfo = f(user32, 'int __stdcall GetGUIThreadInfo(uint32_t thread, _Inout_ DOCK_GUITHREADINFO *info)');
   const GetWindowRect = f(user32, 'int __stdcall GetWindowRect(intptr_t hwnd, _Out_ DOCK_RECT *rect)');
   const SetWindowPos = f(user32, 'int __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32_t flags)');
   const ShowWindow = f(user32, 'int __stdcall ShowWindow(intptr_t hwnd, int cmd)');
@@ -231,6 +250,16 @@ function create(): WinApi {
       }, false),
     raise: (h) => safe(() => void SetWindowPos(n(h), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER), undefined),
     isMinimized: (h) => safe(() => !!IsIconic(n(h)), false),
+    // 確かめられないときは、ふだんどおり扱う（貼り付けが止まらないように）
+    isHung: (h) => safe(() => !!IsHungAppWindow(n(h)), false),
+    inMoveSize: (h) =>
+      safe(() => {
+        const thread = GetWindowThreadProcessId(n(h), [0]) as number;
+        if (!thread) return false;
+        const info = { cbSize: koffi.sizeof('DOCK_GUITHREADINFO') } as Record<string, unknown>;
+        if (!GetGUIThreadInfo(thread, info)) return false;
+        return ((info.flags as number) & GUI_INMOVESIZE) !== 0 && big(info.hwndMoveSize) === h;
+      }, false),
     minimize: (h) => safe(() => void ShowWindow(n(h), SW_SHOWMINNOACTIVE), undefined),
     restore: (h) => safe(() => void ShowWindow(n(h), SW_SHOWNOACTIVATE), undefined),
     setTopmost: (h, on) =>

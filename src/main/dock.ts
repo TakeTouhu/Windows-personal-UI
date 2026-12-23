@@ -51,12 +51,14 @@ interface Slot {
   state: DockState;
   /** 置いた後の窓の矩形。ずれたら置き直す */
   placed: PxBox | null;
+  /** 応答なしで置き直せなかった。応答が戻ったら置き直す */
+  stale: boolean;
   /** はみ出しのお知らせを出した */
   noticed: boolean;
   /** こちらで常に手前にした */
   topmost: boolean;
-  /** 起動して窓を待っている間: 起動した時刻と、その前からあった窓 */
-  start: { since: number; before: Set<Hwnd> } | null;
+  /** 起動して窓を待っている間: 起動した時刻と、その前からあった窓。title があれば、そのタイトルの窓だけを待つ */
+  start: { since: number; before: Set<Hwnd>; title?: string } | null;
 }
 
 /** 位置が「ずれた」とみなす差（px） */
@@ -108,13 +110,19 @@ export class DockManager {
         this.slots.delete(tileId);
       }
     }
+    const added = new Set<Slot>();
     for (const [tileId, { tile, id }] of wanted) {
       const s = this.slots.get(tileId);
       if (s) s.tile = tile;
-      else this.slots.set(tileId, { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, noticed: false, topmost: false, start: null });
+      else {
+        const slot: Slot = { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, stale: false, noticed: false, topmost: false, start: null };
+        this.slots.set(tileId, slot);
+        added.add(slot);
+      }
     }
     this.syncTopmost();
-    if (!this.hidden) for (const s of this.slots.values()) this.settle(s);
+    // パネルを動かすたびに窓を探し直すと重いので、まだ窓のないグリッドを探すのは、新しいグリッドと 1 秒ごとの確認だけ
+    if (!this.hidden) for (const s of this.slots.values()) if (s.hwnd !== null || added.has(s)) this.settle(s);
     this.flush();
   }
 
@@ -129,7 +137,7 @@ export class DockManager {
 
   onPanelFocus(): void {
     if (this.hidden) return;
-    for (const s of this.docked()) this.q(() => this.deps.win.raise(s.hwnd!), undefined);
+    for (const s of this.responsive()) this.q(() => this.deps.win.raise(s.hwnd!), undefined);
   }
 
   onMinimize(): void {
@@ -153,9 +161,11 @@ export class DockManager {
           this.markClosed(s);
           continue;
         }
-        if (this.hidden || this.q(() => this.deps.win.isMinimized(h), false)) continue;
+        if (this.hidden || this.hung(h) || this.q(() => this.deps.win.isMinimized(h), false)) continue;
+        // 利用者がドラッグしている最中は戻さない（手を離した後の確認で戻す）
+        if (this.q(() => this.deps.win.inMoveSize(h), false)) continue;
         const r = this.q(() => this.deps.win.rect(h), null);
-        if (r && s.placed && differs(r, s.placed)) this.placeSlot(s);
+        if (r && (s.stale || (s.placed && differs(r, s.placed)))) this.placeSlot(s);
       } else if (!this.hidden && s.start) {
         this.waitForWindow(s);
       } else if (!this.hidden && (s.state === 'missing' || s.state === 'taken')) {
@@ -169,18 +179,26 @@ export class DockManager {
   async focusTile(tileId: string): Promise<LaunchResult> {
     const s = this.slots.get(tileId);
     if (s?.hwnd != null && this.q(() => this.deps.win.exists(s.hwnd!), false)) {
-      this.q(() => this.deps.win.activate(s.hwnd!), undefined);
+      if (!this.hung(s.hwnd)) this.q(() => this.deps.win.activate(s.hwnd!), undefined);
       return { ok: true, focused: true };
     }
     if (!s) return { ok: false, error: 'このグリッドはパネル上に表示する設定ではありません' };
+    // 起動して窓を待っている間は、もう一度起動しない
+    if (s.start) return { ok: true, focused: false };
     if (s.tile.dock?.closed) {
       this.deps.setClosed(s.tile.id, false);
       s.tile = { ...s.tile, dock: { ...s.tile.dock, closed: false } };
     }
     s.hwnd = null;
-    s.start = null;
     s.state = 'missing';
-    if (!this.hidden) this.settle(s);
+    if (!this.hidden) {
+      this.settle(s);
+      // 選んだタイトルの窓がなければ、アプリを起動してその窓を待つ（付箋のメモなど）
+      const title = s.tile.dock?.window;
+      if (title !== undefined && s.hwnd === null && s.state === 'missing') {
+        this.startLaunch(s, this.q(() => this.deps.win.list(), [] as WinInfo[]), title);
+      }
+    }
     this.flush();
     return { ok: true, focused: false };
   }
@@ -199,11 +217,21 @@ export class DockManager {
     return fg !== null && this.docked().some((s) => s.hwnd === fg);
   }
 
-  /** 終了時: すべての窓を表示に戻し、元の位置へ */
+  /**
+   * 終了時: すべての窓を表示に戻し、元の位置へ。
+   * 新しく開いた窓はその場に残すので記録も残し、次の起動で同じ窓を貼り直す（2 つ目を起動しない）
+   */
   releaseAll(): void {
-    for (const s of this.slots.values()) this.release(s);
+    const keep: DockRecord[] = [];
+    for (const s of this.slots.values()) {
+      const rec = this.records.get(s.tile.id);
+      const h = s.hwnd;
+      if (rec && rec.original === null && h !== null && this.q(() => this.deps.win.exists(h), false)) keep.push(rec);
+      this.release(s);
+    }
     this.slots.clear();
     this.records.clear();
+    for (const rec of keep) this.records.set(rec.tileId, rec);
     this.saveRecords();
   }
 
@@ -217,6 +245,15 @@ export class DockManager {
 
   private docked(): Slot[] {
     return [...this.slots.values()].filter((s) => s.hwnd !== null);
+  }
+
+  /** 応答なしの窓は動かさない（Windows は相手の返事を待つので、パネルまで固まる） */
+  private hung(h: Hwnd): boolean {
+    return this.q(() => this.deps.win.isHung(h), false);
+  }
+
+  private responsive(): Slot[] {
+    return this.docked().filter((s) => !this.hung(s.hwnd!));
   }
 
   /** 見えているときに、窓を貼る・置き直す */
@@ -257,11 +294,11 @@ export class DockManager {
   }
 
   /** アプリを起動し、その前からあった窓を控えて、新しく開いた窓を待つ */
-  private startLaunch(s: Slot, list: WinInfo[]): void {
+  private startLaunch(s: Slot, list: WinInfo[], title?: string): void {
     const target = s.tile.target;
     if (!target) return;
     s.state = 'starting';
-    const start = { since: this.deps.now(), before: new Set(list.filter((w) => matchesIdentity(w, s.id)).map((w) => w.hwnd)) };
+    const start = { since: this.deps.now(), before: new Set(list.filter((w) => matchesIdentity(w, s.id)).map((w) => w.hwnd)), title };
     s.start = start;
     const fail = (why: string) => {
       if (s.start !== start) return;
@@ -283,6 +320,19 @@ export class DockManager {
     const start = s.start!;
     const list = this.q(() => this.deps.win.list(), [] as WinInfo[]);
     const taken = new Set(this.docked().map((o) => o.hwnd!));
+    if (start.title !== undefined) {
+      // 選んだタイトルの窓だけを待つ。見つからなければ「窓が見つかりません」に戻す（自動では起動し直さない）
+      const titled = list.find((w) => matchesIdentity(w, s.id) && w.title === start.title && !taken.has(w.hwnd));
+      if (titled) {
+        s.start = null;
+        this.attach(s, titled, this.q(() => this.deps.win.rect(titled.hwnd), null));
+      } else if (this.deps.now() - start.since >= DOCK_START_TIMEOUT_MS) {
+        s.start = null;
+        s.state = 'missing';
+        this.notice = `${s.tile.label || 'アプリ'}の窓が見つかりませんでした`;
+      }
+      return;
+    }
     const fresh = list.find((w) => matchesIdentity(w, s.id) && !start.before.has(w.hwnd) && !taken.has(w.hwnd));
     if (fresh) {
       s.start = null;
@@ -318,6 +368,11 @@ export class DockManager {
     s.topmost = false;
     this.records.set(s.tile.id, { tileId: s.tile.id, hwnd: String(w.hwnd), pid: w.pid, original });
     this.saveRecords();
+    if (this.hung(w.hwnd)) {
+      s.state = 'docked';
+      s.stale = true;
+      return;
+    }
     if (w.minimized) this.q(() => win.restore(w.hwnd), undefined);
     if (!this.placeSlot(s)) return;
     this.q(() => win.raise(w.hwnd), undefined);
@@ -331,6 +386,12 @@ export class DockManager {
   private placeSlot(s: Slot): boolean {
     const win = this.deps.win;
     const h = s.hwnd!;
+    // 応答なしの間は置き直さない（応答が戻ったら 1 秒ごとの確認で戻す）
+    if (this.hung(h)) {
+      s.stale = true;
+      return false;
+    }
+    s.stale = false;
     const geom = this.geom!;
     const want = this.deps.toScreen(dockRect(s.tile, geom.bounds, geom.zoom));
     const r = this.q(() => win.rect(h), null);
@@ -350,7 +411,7 @@ export class DockManager {
   }
 
   private hideAll(): void {
-    for (const s of this.docked()) this.q(() => this.deps.win.minimize(s.hwnd!), undefined);
+    for (const s of this.responsive()) this.q(() => this.deps.win.minimize(s.hwnd!), undefined);
   }
 
   private showAll(): void {
@@ -361,6 +422,7 @@ export class DockManager {
         continue;
       }
       const h = s.hwnd;
+      if (this.hung(h)) continue;
       this.q(() => this.deps.win.restore(h), undefined);
       if (this.placeSlot(s)) this.q(() => this.deps.win.raise(h), undefined);
     }
@@ -368,7 +430,7 @@ export class DockManager {
 
   private syncTopmost(): void {
     const on = !!this.geom?.alwaysOnTop;
-    for (const s of this.docked()) {
+    for (const s of this.responsive()) {
       if (s.topmost === on) continue;
       this.q(() => this.deps.win.setTopmost(s.hwnd!, on), undefined);
       s.topmost = on;
@@ -390,7 +452,7 @@ export class DockManager {
     const rec = this.records.get(s.tile.id);
     this.records.delete(s.tile.id);
     this.saveRecords();
-    if (h === null || !this.q(() => this.deps.win.exists(h), false)) return;
+    if (h === null || !this.q(() => this.deps.win.exists(h), false) || this.hung(h)) return;
     const win = this.deps.win;
     if (s.topmost) this.q(() => win.setTopmost(h, false), undefined);
     if (this.q(() => win.isMinimized(h), false)) this.q(() => win.restore(h), undefined);

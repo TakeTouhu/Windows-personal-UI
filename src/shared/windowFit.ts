@@ -37,7 +37,7 @@ export function placeWindow(size: { width: number; height: number }, saved: Poin
 }
 
 /** ドラッグしている辺・角（Electron の will-resize の edge） */
-export type ResizeEdge = 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export type ResizeEdge = 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 /** 高さ（CSS px）から、その高さになる横幅を逆算する */
 const widthForHeight = (height: number) => ((height - HEADER_H - 2 * GRID_PAD - FOOTER_H) * GRID_W) / GRID_H + 2 * GRID_PAD;
@@ -45,10 +45,11 @@ const widthForHeight = (height: number) => ((height - HEADER_H - 2 * GRID_PAD - 
 /**
  * ドラッグ中の大きさを、グリッドが 4:3 のまま 720〜1600px・作業領域に収まるように直す。
  * 作業領域に等倍で入るなら縮小表示をやめる（zoom 1）。720px でも入らない画面では 720px を縮めて表示する。
- * 左・上の辺をドラッグしているときは、反対側の辺を動かさない。
+ * 左・上の辺をドラッグしているときは、反対側の辺を動かさない。大きくした結果、作業領域からはみ出すなら内側へ寄せる。
  */
 export function resizeToRatio(next: Box, edge: ResizeEdge, cur: Box, workArea: Box): { bounds: Box; panelSize: number; zoom: number } {
-  const wanted = edge === 'bottom' ? widthForHeight(next.height) : next.width;
+  // 上下の辺だけのときは、幅が変わらないので高さから逆算する
+  const wanted = edge === 'bottom' || edge === 'top' ? widthForHeight(next.height) : next.width;
   let w = clamp(Math.round(wanted), PANEL_MIN, PANEL_MAX);
   while (w > PANEL_MIN && (w > workArea.width || windowSize(w).height > workArea.height)) w--;
   const size = windowSize(w);
@@ -57,7 +58,13 @@ export function resizeToRatio(next: Box, edge: ResizeEdge, cur: Box, workArea: B
   const height = Math.min(Math.round(size.height * zoom), workArea.height);
   const x = edge.includes('left') ? cur.x + cur.width - width : cur.x;
   const y = edge.startsWith('top') ? cur.y + cur.height - height : cur.y;
-  return { bounds: { x, y, width, height }, panelSize: w, zoom };
+  const bounds = {
+    x: clamp(x, workArea.x, workArea.x + workArea.width - width),
+    y: clamp(y, workArea.y, workArea.y + workArea.height - height),
+    width,
+    height,
+  };
+  return { bounds, panelSize: w, zoom };
 }
 
 const dockKey = (t: Tile) => JSON.stringify([t.target, t.dock?.window ?? null]);

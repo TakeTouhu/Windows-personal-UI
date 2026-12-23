@@ -25,6 +25,9 @@ describe.skipIf(process.platform !== 'win32')('Windows の窓の操作（メモ�
       return;
     }
     expect(api.exists(hwnd)).toBe(true);
+    // 応答しているメモ帳で、誰もドラッグしていない
+    expect(api.isHung(hwnd)).toBe(false);
+    expect(api.inMoveSize(hwnd)).toBe(false);
     const rect = api.rect(hwnd)!;
     const frame = api.frame(hwnd)!;
     expect(rect.width).toBeGreaterThan(0);

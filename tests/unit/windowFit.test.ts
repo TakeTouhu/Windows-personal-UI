@@ -97,7 +97,8 @@ describe('resizeToRatio: ドラッグ中もグリッドを 4:3 に保つ', () =>
   });
   test('左辺は右端、左上の角は右下の角が動かない', () => {
     expect(resizeToRatio({ ...cur, x: 260, width: 1200 }, 'left', cur, BIG).bounds).toEqual({ x: 260, y: 50, width: 1200, height: h(1200) });
-    expect(resizeToRatio({ ...cur, width: 1200 }, 'top-left', cur, BIG).bounds).toEqual({ x: 500 + 960 - 1200, y: 50 + 938 - h(1200), width: 1200, height: h(1200) });
+    const low = { ...cur, y: 500 };
+    expect(resizeToRatio({ ...low, width: 1200 }, 'top-left', low, BIG).bounds).toEqual({ x: 500 + 960 - 1200, y: 500 + 938 - h(1200), width: 1200, height: h(1200) });
   });
   test('下辺: 高さから幅を逆算する', () => {
     expect(resizeToRatio({ ...cur, height: h(1000) }, 'bottom', cur, BIG).bounds).toEqual({ x: 500, y: 50, width: 1000, height: h(1000) });
@@ -107,7 +108,19 @@ describe('resizeToRatio: ドラッグ中もグリッドを 4:3 に保つ', () =>
     expect(resizeToRatio({ ...cur, width: 2000 }, 'right', cur, BIG).panelSize).toBe(1600);
   });
   test('作業領域の高さを超えない最大の幅で止まる', () => {
-    expect(resizeToRatio({ ...cur, width: 1200 }, 'right', cur, { x: 0, y: 0, width: 1920, height: 900 })).toEqual({ bounds: { x: 500, y: 50, width: 909, height: 900 }, panelSize: 909, zoom: 1 });
+    expect(resizeToRatio({ ...cur, width: 1200 }, 'right', cur, { x: 0, y: 0, width: 1920, height: 900 })).toEqual({ bounds: { x: 500, y: 0, width: 909, height: 900 }, panelSize: 909, zoom: 1 });
+  });
+  test('上辺: 高さから幅を逆算し、下端は動かさない', () => {
+    expect(resizeToRatio({ ...cur, y: 50 - 100, height: h(1000) }, 'top', cur, BIG).bounds).toEqual({ x: 500, y: 50 + 938 - h(1000), width: 1000, height: h(1000) });
+  });
+  test('大きくした結果、作業領域の下や右にはみ出すなら、内側へ寄せる', () => {
+    const wa = { x: 0, y: 0, width: 1920, height: 1040 };
+    const r = resizeToRatio({ ...cur, x: 600, y: 100, width: 1096 }, 'right', { ...cur, x: 600, y: 100 }, wa).bounds;
+    expect(r.y + r.height).toBeLessThanOrEqual(1040);
+    expect(r.x + r.width).toBeLessThanOrEqual(1920);
+    expect(r.x).toBe(600);
+    const l = resizeToRatio({ ...cur, x: 1500, y: 0, width: 1000 }, 'right', { ...cur, x: 1500, y: 0 }, { x: 0, y: 0, width: 1920, height: 2000 }).bounds;
+    expect(l.x + l.width).toBe(1920);
   });
   test('縮小表示していても、作業領域に収まる大きさなら等倍に戻す', () => {
     const small = { ...cur, width: 768, height: 750 };

@@ -360,3 +360,135 @@ describe('DockManager: 起動して新しく開いた窓を待つ', () => {
     expect(m.choices({ kind: 'url', url: 'https://a.b' })).toEqual([]);
   });
 });
+
+describe('DockManager: 最終レビューの修正', () => {
+  it('応答なしのアプリの窓には触らない（パネルが固まらないように）', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const m = new DockManager(deps(f.api).d);
+    m.update([calcTile()], GEOM);
+    f.wins[0].hung = true;
+    f.clear();
+    m.update([calcTile()], { ...GEOM, bounds: { ...GEOM.bounds, x: 200 } });
+    m.onPanelFocus();
+    m.setBlocked(true);
+    m.setBlocked(false);
+    m.onMinimize();
+    m.onRestore();
+    m.tick();
+    expect(f.calls).toEqual([]);
+    expect(m.states()).toEqual({ c: 'docked' });
+  });
+
+  it('応答が戻ったら、止まっていた間にパネルが動いた分をグリッドの位置に置き直す', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const m = new DockManager(deps(f.api).d);
+    m.update([calcTile()], GEOM);
+    f.wins[0].hung = true;
+    m.update([calcTile()], { ...GEOM, bounds: { ...GEOM.bounds, x: 200 } });
+    f.wins[0].hung = false;
+    f.clear();
+    m.tick();
+    expect(f.of('place')).toEqual([['place', H, { ...PLACED, x: PLACED.x + 100 }]]);
+  });
+
+  it('利用者が窓をドラッグしている最中は、グリッドに戻さない（手を離した後に戻す）', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const m = new DockManager(deps(f.api).d);
+    m.update([calcTile()], GEOM);
+    f.wins[0].rect = { ...f.wins[0].rect, x: 900 };
+    f.wins[0].moving = true;
+    f.clear();
+    m.tick();
+    expect(f.of('place')).toEqual([]);
+    f.wins[0].moving = false;
+    m.tick();
+    expect(f.of('place')).toEqual([['place', H, PLACED]]);
+  });
+
+  it('普通に終了しても、新しく開いた窓の記録は残し、次の起動で同じ窓を貼り直す（2 つ目を起動しない）', () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    const tile = calcTile({});
+    m.update([tile], GEOM);
+    f.wins.push(fakeWin(5));
+    t.advance(500);
+    m.tick();
+    expect(m.states()).toEqual({ c: 'docked' });
+    m.releaseAll();
+    expect(t.saved.at(-1)).toEqual([{ tileId: 'c', hwnd: '5', pid: 5, original: null }]);
+
+    const t2 = deps(f.api, t.saved.at(-1));
+    const m2 = new DockManager(t2.d);
+    m2.update([tile], GEOM);
+    expect(t2.d.launch).not.toHaveBeenCalled();
+    expect(m2.states()).toEqual({ c: 'docked' });
+  });
+
+  it('終了時、元の位置に戻した既存の窓の記録は残さない', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile()], GEOM);
+    m.releaseAll();
+    expect(t.saved.at(-1)).toEqual([]);
+  });
+
+  it('「開く」: 選んだタイトルの窓がないときは、アプリを起動してその窓を待つ', async () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    const tile = calcTile({ window: '買い物リスト' });
+    m.update([tile], GEOM);
+    expect(m.states()).toEqual({ c: 'missing' });
+    expect(t.d.launch).not.toHaveBeenCalled();
+    await m.focusTile('c');
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+    expect(m.states()).toEqual({ c: 'starting' });
+    // 別のタイトルの新しい窓は使わない
+    f.wins.push(fakeWin(6, { title: '会議メモ' }));
+    t.advance(3000);
+    m.tick();
+    expect(m.states()).toEqual({ c: 'starting' });
+    f.wins.push(fakeWin(7, { title: '買い物リスト' }));
+    m.tick();
+    expect(m.states()).toEqual({ c: 'docked' });
+  });
+
+  it('「開く」: 選んだタイトルの窓が 15 秒たっても出なければ「窓が見つかりません」に戻して知らせる', async () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({ window: '買い物リスト' })], GEOM);
+    await m.focusTile('c');
+    t.advance(15000);
+    m.tick();
+    expect(m.states()).toEqual({ c: 'missing' });
+    expect(t.emits.at(-1)?.notice).toBe('電卓の窓が見つかりませんでした');
+    // 自動では起動し直さない
+    m.tick();
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it('起動して待っている間にホットキーや「開く」を押しても、もう一度起動しない', async () => {
+    const f = fakeApi([]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile({})], GEOM);
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+    await m.focusTile('c');
+    expect(t.d.launch).toHaveBeenCalledTimes(1);
+    expect(m.states()).toEqual({ c: 'starting' });
+  });
+
+  it('パネルを動かすたびに、見つからない窓を探し直さない（探すのは 1 秒ごとの確認だけ）', () => {
+    const f = fakeApi([]);
+    const m = new DockManager(deps(f.api).d);
+    m.update([calcTile({ window: '買い物リスト' })], GEOM);
+    const before = f.listed();
+    for (let x = 0; x < 20; x++) m.update([calcTile({ window: '買い物リスト' })], { ...GEOM, bounds: { ...GEOM.bounds, x } });
+    expect(f.listed()).toBe(before);
+    m.tick();
+    expect(f.listed()).toBe(before + 1);
+  });
+});
