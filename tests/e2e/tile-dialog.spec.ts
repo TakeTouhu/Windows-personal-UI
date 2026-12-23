@@ -252,3 +252,84 @@ test('ダイアログを開いている間は、上の帯のドラッグ領域�
   expect(await region('.header')).toBe('drag');
   expect(await region('.dialog-backdrop')).toBe('no-drag');
 });
+
+test.describe('表示のしかた', () => {
+  const calc = { kind: 'system' as const, presetId: 'calc' };
+  const NOTE = 'アプリの窓をこのグリッドの位置に置きます。アプリにはそれぞれ最小の大きさがあり、グリッドより大きい場合ははみ出します。';
+
+  test('以前のグリッドは「クリックで起動」。呼び出し方とホットキーが見える', async ({ page }) => {
+    await openDialog(page, { id: 'a', target: calc });
+    await expect(page.getByTestId('display-launch')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('display-dock')).toHaveAttribute('aria-selected', 'false');
+    await expect(page.getByTestId('trigger-double')).toBeVisible();
+    await expect(page.getByTestId('hotkey-input')).toBeVisible();
+    await expect(page.getByTestId('dock-note')).toHaveCount(0);
+  });
+
+  test('パネル上に表示: 呼び出し方は消え、説明と使う窓の一覧が出る。選んだ窓で保存する', async ({ page }) => {
+    await openDialog(page, { id: 'a', target: calc, trigger: 'single' }, { dockWindows: [{ title: 'メモ1' }, { title: 'メモ2' }] });
+    await page.getByTestId('display-dock').click();
+    await expect(page.getByTestId('trigger-double')).toHaveCount(0);
+    await expect(page.getByTestId('hotkey-input')).toBeVisible();
+    await expect(page.getByTestId('dock-note')).toHaveText(NOTE);
+    await expect(page.getByTestId('dock-window-new').locator('.item-name')).toHaveText('新しく開いた窓');
+    await expect(page.getByTestId('dock-window-new')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('dock-window-item')).toHaveCount(2);
+    expect(await calls(page, 'listDockWindows')).toEqual([[calc]]);
+    await page.locator('[data-testid="dock-window-item"][data-title="メモ2"]').click();
+    await expect(page.getByTestId('dock-window-new')).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('dialog-save').click();
+    expect((await lastSaved(page)).tiles[0]).toMatchObject({ display: 'dock', dock: { window: 'メモ2' }, trigger: 'single' });
+  });
+
+  test('新しく開いた窓のまま保存すると dock は空', async ({ page }) => {
+    await openDialog(page, { id: 'a', target: calc });
+    await page.getByTestId('display-dock').click();
+    await page.getByTestId('dialog-save').click();
+    const t = (await lastSaved(page)).tiles[0];
+    expect(t.display).toBe('dock');
+    expect(t.dock).toEqual({});
+  });
+
+  test('貼り付けられない登録先では選べず、理由が出る。URL にすると「クリックで起動」に戻る', async ({ page }) => {
+    await openDialog(page, { id: 'a', target: { kind: 'system', presetId: 'taskmgr' } });
+    await expect(page.getByTestId('display-dock')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('dock-reason')).toHaveText('管理者の権限で動くため、パネル上に表示できません');
+    await page.getByTestId('tab-system').click();
+    await page.getByTestId('preset-calc').click();
+    await expect(page.getByTestId('dock-reason')).toHaveCount(0);
+    await page.getByTestId('display-dock').click();
+    await page.getByTestId('tab-url').click();
+    await page.getByTestId('url-input').fill('https://example.com');
+    await expect(page.getByTestId('display-launch')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('tab-system').click();
+    await page.getByTestId('preset-calc').click();
+    await expect(page.getByTestId('display-launch')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('dialog-save').click();
+    expect((await lastSaved(page)).tiles[0].display).toBeUndefined();
+  });
+
+  test('クリックで起動に戻して保存すると、表示のしかたの情報は残らない', async ({ page }) => {
+    await openDialog(page, { id: 'a', target: calc, display: 'dock', dock: { window: 'メモ1' } });
+    await expect(page.getByTestId('display-dock')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('display-launch').click();
+    await page.getByTestId('dialog-save').click();
+    const t = (await lastSaved(page)).tiles[0];
+    expect(t.display).toBeUndefined();
+    expect(t.dock).toBeUndefined();
+  });
+
+  test('今は開いていない「使う窓」も、選んだまま見える。閉じた印は消さない', async ({ page }) => {
+    await openDialog(page, { id: 'a', target: calc, display: 'dock', dock: { window: 'メモ9', closed: true } });
+    await expect(page.locator('[data-testid="dock-window-item"][data-title="メモ9"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('dialog-save').click();
+    expect((await lastSaved(page)).tiles[0].dock).toEqual({ window: 'メモ9', closed: true });
+  });
+
+  test('登録先を変えると、使う窓は「新しく開いた窓」に戻る', async ({ page }) => {
+    await openDialog(page, { id: 'a', target: calc, display: 'dock', dock: { window: 'メモ9' } });
+    await page.getByTestId('tab-system').click();
+    await page.getByTestId('preset-notepad').click();
+    await expect(page.getByTestId('dock-window-new')).toHaveAttribute('aria-pressed', 'true');
+  });
+});

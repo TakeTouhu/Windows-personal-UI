@@ -5,7 +5,7 @@ import type { ImportResult, PanelApi, PanelEvent } from '../../src/shared/api';
 import type { SystemStats } from '../../src/shared/stats';
 import type { TargetInfo } from '../../src/shared/tileInfo';
 import { expect } from '@playwright/test';
-import { DEFAULT_SETTINGS, GRID_W, type Config, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
+import { DEFAULT_SETTINGS, GRID_W, type Config, type DockState, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
 
 export interface MockOptions {
   config: Config;
@@ -24,6 +24,10 @@ export interface MockOptions {
   stats?: SystemStats;
   /** getTileInfo の答え。キーは JSON.stringify(target) */
   tileInfo?: Record<string, TargetInfo>;
+  /** listDockWindows の答え（使う窓の一覧） */
+  dockWindows?: { title: string }[];
+  /** getState の dockStates */
+  dockStates?: Record<string, DockState>;
 }
 
 /** 本体 API のモックを入れてからパネル画面を開く。呼び出しは window.__calls に記録される。 */
@@ -40,7 +44,7 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
     w.panelApi = {
       getState: async () => {
         rec('getState', []);
-        return { config: clone(o.config), notice: o.notice ?? null, hotkeyStatus: o.hotkeyStatus ?? ok, visible: o.visible ?? true };
+        return { config: clone(o.config), notice: o.notice ?? null, hotkeyStatus: o.hotkeyStatus ?? ok, visible: o.visible ?? true, dockStates: o.dockStates ?? {} };
       },
       saveConfig: async (c: unknown) => {
         rec('saveConfig', [clone(c)]);
@@ -80,6 +84,11 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
         return o.importResult === undefined ? null : o.importResult;
       },
       suspendHotkeys: (b: boolean) => rec('suspendHotkeys', [b]),
+      setDockBlocked: (b: boolean) => rec('setDockBlocked', [b]),
+      listDockWindows: async (t: unknown) => {
+        rec('listDockWindows', [t]);
+        return o.dockWindows ?? [];
+      },
       onEvent: (cb: (e: unknown) => void) => {
         listeners.add(cb);
         return () => listeners.delete(cb);

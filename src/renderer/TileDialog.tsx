@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { dockability } from '../shared/dockable';
 import { PRESETS, type Preset } from '../shared/presets';
-import type { InstalledApp, Target, Tile, Trigger } from '../shared/types';
+import { displayOf, type InstalledApp, type Target, type Tile, type TileDisplay, type Trigger } from '../shared/types';
 import { isLaunchableUrl, normalizeUrlInput } from '../shared/url';
 import { api } from './api';
 import { HotkeyInput, isHotkeyTaken } from './HotkeyInput';
@@ -98,6 +99,10 @@ export function TileDialog({ tile, isNew = false, takenHotkeys, onCancel, onSave
   const [label, setLabel] = useState(tile.label);
   const [trigger, setTrigger] = useState<Trigger>(tile.trigger);
   const [hotkey, setHotkey] = useState<string | null>(tile.hotkey);
+  const [display, setDisplay] = useState<TileDisplay>(displayOf(tile));
+  /** 「使う窓」で選んだタイトル。undefined は新しく開いた窓 */
+  const [dockWindow, setDockWindow] = useState<string | undefined>(tile.dock?.window);
+  const [dockChoices, setDockChoices] = useState<{ title: string }[]>([]);
 
   // タブごとの入力
   const [app, setApp] = useState<AppTarget | null>(t0?.kind === 'app' ? t0 : null);
@@ -149,11 +154,42 @@ export function TileDialog({ tile, isNew = false, takenHotkeys, onCancel, onSave
   // 選んでいるタブで何も決めていなければ、今の登録先のまま
   const target = tabTarget ?? t0;
   const hotkeyTaken = isHotkeyTaken(hotkey, takenHotkeys);
+
+  // パネル上に表示できない登録先にしたら、クリックで起動に戻す
+  const dockable = dockability(target);
+  useEffect(() => {
+    if (!dockable.ok && display === 'dock') setDisplay('launch');
+  }, [dockable.ok]);
+  // 登録先を変えたら、使う窓は新しく開いた窓に戻す
+  const targetKey = JSON.stringify(target);
+  const firstTargetKey = useRef(targetKey);
+  useEffect(() => {
+    if (targetKey !== firstTargetKey.current) setDockWindow(undefined);
+  }, [targetKey]);
+  // 使う窓の一覧は、パネル上に表示を選んでいるときだけ問い合わせる
+  useEffect(() => {
+    if (display !== 'dock' || !target || !dockable.ok) return;
+    let alive = true;
+    api.listDockWindows(target).then(
+      (w) => alive && setDockChoices(w),
+      () => alive && setDockChoices([]),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [display, targetKey]);
+  const shownChoices = dockWindow !== undefined && !dockChoices.some((c) => c.title === dockWindow) ? [...dockChoices, { title: dockWindow }] : dockChoices;
   const canSave = !(tab === 'url' && urlInvalid) && !hotkeyTaken;
 
   const save = () => {
     if (!canSave) return;
-    onSave({ ...tile, label: label.trim(), trigger, hotkey, target });
+    const { display: _d, dock: _k, ...base } = tile;
+    const next: Tile = { ...base, label: label.trim(), trigger, hotkey, target };
+    if (display === 'dock') {
+      next.display = 'dock';
+      next.dock = { ...(dockWindow !== undefined ? { window: dockWindow } : {}), ...(tile.dock?.closed ? { closed: true } : {}) };
+    }
+    onSave(next);
   };
 
   const browse = async (kind: 'file' | 'folder') => {
@@ -333,16 +369,79 @@ export function TileDialog({ tile, isNew = false, takenHotkeys, onCancel, onSave
                 <input type="text" data-testid="label-input" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
               </label>
               <div class="field">
-                <span>呼び出し方</span>
-                <div class="segmented">
-                  <button type="button" data-testid="trigger-double" aria-pressed={trigger === 'double'} onClick={() => setTrigger('double')}>
-                    ダブルクリック
+                <span>表示のしかた</span>
+                <div class="display-tabs" role="tablist" aria-label="表示のしかた">
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="display-launch"
+                    aria-selected={display === 'launch'}
+                    class={display === 'launch' ? 'tab tab--active' : 'tab'}
+                    onClick={() => setDisplay('launch')}
+                  >
+                    クリックで起動
                   </button>
-                  <button type="button" data-testid="trigger-single" aria-pressed={trigger === 'single'} onClick={() => setTrigger('single')}>
-                    クリック
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="display-dock"
+                    aria-selected={display === 'dock'}
+                    aria-disabled={!dockable.ok}
+                    disabled={!dockable.ok}
+                    class={display === 'dock' ? 'tab tab--active' : 'tab'}
+                    onClick={() => setDisplay('dock')}
+                  >
+                    パネル上に表示
                   </button>
                 </div>
+                {!dockable.ok && (
+                  <div class="field-note" data-testid="dock-reason">
+                    {dockable.reason}
+                  </div>
+                )}
               </div>
+              {display === 'launch' ? (
+                <div class="field">
+                  <span>呼び出し方</span>
+                  <div class="segmented">
+                    <button type="button" data-testid="trigger-double" aria-pressed={trigger === 'double'} onClick={() => setTrigger('double')}>
+                      ダブルクリック
+                    </button>
+                    <button type="button" data-testid="trigger-single" aria-pressed={trigger === 'single'} onClick={() => setTrigger('single')}>
+                      クリック
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div class="field">
+                  <span>使う窓</span>
+                  <div class="field-note" data-testid="dock-note">
+                    アプリの窓をこのグリッドの位置に置きます。アプリにはそれぞれ最小の大きさがあり、グリッドより大きい場合ははみ出します。
+                  </div>
+                  <div class="dock-windows" role="group" aria-label="使う窓">
+                    <button type="button" class="app-item" data-testid="dock-window-new" aria-pressed={dockWindow === undefined} onClick={() => setDockWindow(undefined)}>
+                      <span class="item-icon" aria-hidden="true">
+                        <Sym name="add_box" size={18} />
+                      </span>
+                      <span class="item-name">新しく開いた窓</span>
+                    </button>
+                    {shownChoices.map((c) => (
+                      <button
+                        type="button"
+                        key={c.title}
+                        class="app-item"
+                        data-testid="dock-window-item"
+                        data-title={c.title}
+                        aria-pressed={dockWindow === c.title}
+                        onClick={() => setDockWindow(c.title)}
+                      >
+                        {target && <ItemIcon target={target} symbol="web_asset" />}
+                        <span class="item-name">{c.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div class="field">
                 <span>ホットキー</span>
                 <HotkeyInput value={hotkey} onChange={setHotkey} taken={takenHotkeys} />
