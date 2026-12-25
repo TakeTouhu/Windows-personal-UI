@@ -113,7 +113,7 @@ export function App() {
     return api.onEvent((e) => {
       if (e.type === 'shown') setPanelVisible(true);
       if (e.type === 'hidden') setPanelVisible(false);
-      if (e.type === 'panel-size') setConfig((c) => (c ? { ...c, settings: { ...c.settings, panelSize: e.panelSize } } : c));
+      if (e.type === 'panel-size') setConfig((c) => (c ? { ...c, settings: { ...c.settings, panelSize: e.panelSize, panelHeight: e.panelHeight } } : c));
       if (e.type === 'dock-state') {
         setDockStates(e.states);
         if (e.notice) say(info(e.notice));

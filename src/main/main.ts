@@ -78,10 +78,10 @@ function start(): void {
     config = { ...config, settings: { ...config.settings, windowPosition: p } };
     store.save(config);
   });
-  controller.onResized(({ panelSize, position }) => {
-    config = { ...config, settings: { ...config.settings, panelSize, windowPosition: position } };
+  controller.onResized(({ panelSize, panelHeight, position }) => {
+    config = { ...config, settings: { ...config.settings, panelSize, panelHeight, windowPosition: position } };
     store.save(config);
-    controller.send({ type: 'panel-size', panelSize });
+    controller.send({ type: 'panel-size', panelSize, panelHeight });
   });
 
   // パネル上に表示するグリッド（Windows のみ）。ほかの OS ではクリックで起動と同じに動く

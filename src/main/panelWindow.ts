@@ -2,8 +2,8 @@ import { BrowserWindow, screen } from 'electron';
 import path from 'node:path';
 import type { PanelEvent } from '../shared/api';
 import { IPC } from '../shared/ipc';
-import type { Point, Settings } from '../shared/types';
-import { placeWindow, resizeToRatio, windowSize, type Box, type ResizeEdge } from '../shared/windowFit';
+import { PANEL_MAX, PANEL_MAX_H, PANEL_MIN, PANEL_MIN_H, type Point, type Settings } from '../shared/types';
+import { placeWindow, type Box } from '../shared/windowFit';
 
 /** ウィンドウを動かしてから位置を保存するまでの待ち時間 */
 const MOVE_SAVE_DELAY_MS = 500;
@@ -12,7 +12,7 @@ const MOVE_SAVE_DELAY_MS = 500;
 function fit(settings: Settings, saved: Point | null): { bounds: Box; zoom: number } {
   const displays = screen.getAllDisplays().map((d) => d.workArea);
   const fallback = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  return placeWindow(windowSize(settings.panelSize), saved, displays, fallback);
+  return placeWindow({ width: settings.panelSize, height: settings.panelHeight }, saved, displays, fallback);
 }
 
 export function createPanelWindow(settings: Settings, icon: string): BrowserWindow {
@@ -23,6 +23,10 @@ export function createPanelWindow(settings: Settings, icon: string): BrowserWind
     transparent: false,
     backgroundColor: '#FFFFFF',
     resizable: true,
+    minWidth: Math.round(PANEL_MIN * zoom),
+    minHeight: Math.round(PANEL_MIN_H * zoom),
+    maxWidth: Math.round(PANEL_MAX * zoom),
+    maxHeight: Math.round(PANEL_MAX_H * zoom),
     show: false,
     skipTaskbar: false,
     alwaysOnTop: settings.alwaysOnTop,
@@ -49,13 +53,13 @@ export function createPanelWindow(settings: Settings, icon: string): BrowserWind
 export class PanelController {
   private moveTimer: ReturnType<typeof setTimeout> | null = null;
   private applying = false;
-  /** ドラッグ中に決めた横幅。ドラッグを終えたら知らせて消す */
-  private dragSize: number | null = null;
+  /** ドラッグで大きさを変えている最中。ドラッグを終えたら知らせて消す */
+  private dragging = false;
   private dragTimer: ReturnType<typeof setTimeout> | null = null;
-  private resizedCb: ((r: { panelSize: number; position: Point }) => void) | null = null;
+  private resizedCb: ((r: { panelSize: number; panelHeight: number; position: Point }) => void) | null = null;
 
   constructor(private readonly win: BrowserWindow) {
-    win.on('will-resize', (e, next, details) => this.onWillResize(e, next, details.edge as ResizeEdge));
+    win.on('will-resize', () => this.onWillResize());
     // 画面は起動時にまだ隠れている状態を受け取ることがあるので、最初に表示したときも知らせる
     win.on('show', () => this.send({ type: 'shown' }));
     win.on('hide', () => this.send({ type: 'hidden' }));
@@ -93,7 +97,7 @@ export class PanelController {
     else this.restore();
   }
 
-  /** 設定の「常に手前」と横幅を反映する。位置は今の場所を保つ（はみ出すなら内側へ） */
+  /** 設定の「常に手前」と大きさを反映する。位置は今の場所を保つ（はみ出すなら内側へ） */
   apply(settings: Settings): void {
     if (this.win.isAlwaysOnTop() !== settings.alwaysOnTop) this.win.setAlwaysOnTop(settings.alwaysOnTop);
     const cur = this.win.getBounds();
@@ -104,10 +108,17 @@ export class PanelController {
       this.applying = false;
     }
     if (this.win.webContents.getZoomFactor() !== zoom) this.win.webContents.setZoomFactor(zoom);
+    this.limitSize(zoom);
   }
 
-  /** ドラッグで大きさを変え終えたら、そのときの横幅（CSS px）と位置を知らせる */
-  onResized(cb: (r: { panelSize: number; position: Point }) => void): void {
+  /** ドラッグで変えられる大きさ（縮小表示のときは同じ比率で小さく） */
+  limitSize(zoom: number): void {
+    this.win.setMinimumSize(Math.round(PANEL_MIN * zoom), Math.round(PANEL_MIN_H * zoom));
+    this.win.setMaximumSize(Math.round(PANEL_MAX * zoom), Math.round(PANEL_MAX_H * zoom));
+  }
+
+  /** ドラッグで大きさを変え終えたら、そのときの幅・高さ（CSS px）と位置を知らせる */
+  onResized(cb: (r: { panelSize: number; panelHeight: number; position: Point }) => void): void {
     this.resizedCb = cb;
     this.win.on('resized', () => this.finishDrag());
   }
@@ -116,24 +127,18 @@ export class PanelController {
   private finishDrag(): void {
     if (this.dragTimer) clearTimeout(this.dragTimer);
     this.dragTimer = null;
-    if (this.dragSize === null || this.win.isDestroyed()) return;
-    const panelSize = this.dragSize;
-    this.dragSize = null;
+    if (!this.dragging || this.win.isDestroyed()) return;
+    this.dragging = false;
     const b = this.win.getBounds();
-    this.resizedCb?.({ panelSize, position: { x: b.x, y: b.y } });
+    const zoom = this.win.webContents.getZoomFactor();
+    this.resizedCb?.({ panelSize: Math.round(b.width / zoom), panelHeight: Math.round(b.height / zoom), position: { x: b.x, y: b.y } });
   }
 
-  /** OS が提案した大きさを、4:3・720〜1600px・作業領域に収まる大きさに置き換える */
-  private onWillResize(e: { preventDefault(): void }, next: Box, edge: ResizeEdge): void {
-    e.preventDefault();
-    const cur = this.win.getBounds();
-    const workArea = screen.getDisplayMatching(next).workArea;
-    const r = resizeToRatio(next, edge, cur, workArea);
-    this.dragSize = r.panelSize;
+  /** 大きさは Windows のドラッグに任せ（最小・最大は limitSize）、止まったら知らせる */
+  private onWillResize(): void {
+    this.dragging = true;
     if (this.dragTimer) clearTimeout(this.dragTimer);
     this.dragTimer = setTimeout(() => this.finishDrag(), MOVE_SAVE_DELAY_MS);
-    if (this.win.webContents.getZoomFactor() !== r.zoom) this.win.webContents.setZoomFactor(r.zoom);
-    this.win.setBounds(r.bounds);
   }
 
   /** ユーザーがウィンドウを動かしたら、少し待ってから位置を知らせる */

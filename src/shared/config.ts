@@ -2,10 +2,13 @@ import { normalizeAccelerator } from './accelerator';
 import { canPlace } from './layout';
 import { dockability } from './dockable';
 import { findPreset } from './presets';
+import { legacyHeight } from './windowFit';
 import {
   DEFAULT_SETTINGS,
   PANEL_MAX,
   PANEL_MIN,
+  PANEL_MIN_H,
+  PANEL_MAX_H,
   type Config,
   type DockPrefs,
   type Point,
@@ -71,6 +74,9 @@ function parseSettings(raw: unknown, rep: Repairs): Settings {
   if (typeof s.panelSize === 'number' && Number.isFinite(s.panelSize)) {
     out.panelSize = Math.min(Math.max(Math.round(s.panelSize), PANEL_MIN), PANEL_MAX);
   }
+  // 高さのない以前の設定は、それまでの 4:3 の高さを引き継ぐ（見た目は変わらない）
+  const h = finite(s.panelHeight) ? Math.round(s.panelHeight) : legacyHeight(out.panelSize);
+  out.panelHeight = Math.min(Math.max(h, PANEL_MIN_H), PANEL_MAX_H);
   if (typeof s.alwaysOnTop === 'boolean') out.alwaysOnTop = s.alwaysOnTop;
   if (typeof s.launchAtLogin === 'boolean') out.launchAtLogin = s.launchAtLogin;
   out.windowPosition = parsePoint(s.windowPosition);

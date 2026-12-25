@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dockRect, overflows, placeForFrame, TILE_INSET } from '../../src/shared/dockGeometry';
+import { dockRect, gridUnits, overflows, placeForFrame, TILE_INSET } from '../../src/shared/dockGeometry';
 
 const win = { x: 100, y: 50, width: 960, height: 938 };
 
@@ -27,4 +27,23 @@ test('overflows: 見える枠がグリッドより 3px 以上大きいとはみ�
   expect(overflows(want, { x: 0, y: 0, width: 302, height: 202 })).toBe(false);
   expect(overflows(want, { x: 0, y: 0, width: 303, height: 200 })).toBe(true);
   expect(overflows(want, { x: 0, y: 0, width: 300, height: 320 })).toBe(true);
+});
+
+test('gridUnits: 横と縦の 1 目盛りを別々に求める（グリッド 80×60）', () => {
+  expect(gridUnits(960, 938)).toEqual({ ux: 11.5, uy: 11.5 });
+  // 1640 → (1640-40)/80 = 20、 700 → (700-168-40-40)/60 ≈ 7.533
+  const u = gridUnits(1640, 700);
+  expect(u.ux).toBe(20);
+  expect(u.uy).toBeCloseTo(452 / 60, 6);
+});
+
+test('dockRect: 横長のパネルでは、横と縦で別の目盛りになる', () => {
+  const wide = { x: 0, y: 0, width: 1640, height: 700 };
+  const uy = 452 / 60;
+  expect(dockRect({ x: 10, y: 6, w: 20, h: 30 }, wide, 1)).toEqual({
+    x: 20 + 200 + 8,
+    y: Math.round(168 + 20 + 6 * uy + 8),
+    width: 400 - 16,
+    height: Math.round(30 * uy - 16),
+  });
 });

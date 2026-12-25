@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { PANEL_MAX, PANEL_MIN, type Config, type Settings } from '../shared/types';
+import { PANEL_MAX, PANEL_MAX_H, PANEL_MIN, PANEL_MIN_H, type Config, type Settings } from '../shared/types';
 import { DialogHead } from './TileDialog';
 import { HotkeyInput, isHotkeyTaken } from './HotkeyInput';
 
@@ -17,6 +17,7 @@ export function SettingsDialog({ config, onChange, onExport, onImport, onClose }
   const { settings } = config;
   // スライダーを動かしている間は表示だけ変え、離したときに保存する
   const [sizeDraft, setSizeDraft] = useState<number | null>(null);
+  const [heightDraft, setHeightDraft] = useState<number | null>(null);
   // ほかと重なるホットキーは保存せず、ここにだけ残して知らせる
   const [hotkeyDraft, setHotkeyDraft] = useState<string | null>(null);
   const taken = config.tiles.flatMap((t) => (t.hotkey ? [t.hotkey] : []));
@@ -32,6 +33,7 @@ export function SettingsDialog({ config, onChange, onExport, onImport, onClose }
   };
 
   const size = sizeDraft ?? settings.panelSize;
+  const height = heightDraft ?? settings.panelHeight;
   const checkbox = (key: 'launchAtLogin', testId: string, text: string) => (
     <label class="check">
       <input type="checkbox" data-testid={testId} checked={settings[key]} onChange={(e) => onChange({ [key]: e.currentTarget.checked })} />
@@ -49,8 +51,9 @@ export function SettingsDialog({ config, onChange, onExport, onImport, onClose }
             <HotkeyInput value={hotkeyDraft ?? settings.panelHotkey} onChange={changeHotkey} taken={taken} testId="settings-hotkey" allowClear={false} />
           </div>
           <div class="field">
-            <span>パネルの横幅</span>
+            <span>パネルの大きさ</span>
             <div class="size-row">
+              <span class="size-label">幅</span>
               <input
                 type="range"
                 data-testid="settings-size"
@@ -69,7 +72,27 @@ export function SettingsDialog({ config, onChange, onExport, onImport, onClose }
                 {size}px
               </span>
             </div>
-            <div class="field-note">画面より大きい場合は、画面に収まる大きさで表示します</div>
+            <div class="size-row">
+              <span class="size-label">高さ</span>
+              <input
+                type="range"
+                data-testid="settings-height"
+                min={PANEL_MIN_H}
+                max={PANEL_MAX_H}
+                step={20}
+                value={height}
+                onInput={(e) => setHeightDraft(Number(e.currentTarget.value))}
+                onChange={(e) => {
+                  const v = Number(e.currentTarget.value);
+                  setHeightDraft(null);
+                  if (v !== settings.panelHeight) onChange({ panelHeight: v });
+                }}
+              />
+              <span class="size-value" data-testid="settings-height-value">
+                {height}px
+              </span>
+            </div>
+            <div class="field-note">ウィンドウの端をドラッグしても変えられます。画面より大きい場合は、画面に収まる大きさで表示します</div>
           </div>
           <div class="field">
             <span>動作</span>

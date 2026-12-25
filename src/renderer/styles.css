@@ -192,7 +192,7 @@ button:disabled { cursor: default; }
   min-height: 0;
   background: var(--c-grid-bg);
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: center;
 }
 .statusbar {
@@ -237,7 +237,7 @@ button:disabled { cursor: default; }
 .panel {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  height: 100%;
   overflow: visible;
 }
 .panel--edit {
@@ -618,6 +618,7 @@ button:disabled { cursor: default; }
 .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--c-primary); }
 .size-row { display: flex; align-items: center; gap: 10px; }
 .size-row input[type='range'] { flex: 1; accent-color: var(--c-primary); }
+.size-label { flex: none; width: 2.5em; font-size: 12px; color: var(--c-sub); }
 .size-value { min-width: 64px; text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .field-note { font-size: 11px; color: var(--c-sub); }
 /* パネル上に表示するグリッドは、大きさにかかわらず中央にまとめる */

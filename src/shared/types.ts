@@ -18,7 +18,10 @@ export const MIN_TILE = 3;
 export const SNAP_UNITS = 2;
 /** パネルの横幅の範囲（CSS px） */
 export const PANEL_MIN = 720;
-export const PANEL_MAX = 1600;
+export const PANEL_MAX = 2560;
+/** パネルの高さ（CSS px）の範囲 */
+export const PANEL_MIN_H = 480;
+export const PANEL_MAX_H = 1600;
 
 export interface Point {
   x: number;
@@ -70,8 +73,10 @@ export const displayOf = (t: Tile): TileDisplay => t.display ?? 'launch';
 
 export interface Settings {
   panelHotkey: string;
-  /** パネルの横幅（CSS px）。高さはグリッドの 4:3 から決まる */
+  /** パネルの横幅（CSS px） */
   panelSize: number;
+  /** パネルの高さ（CSS px）。以前の版の設定にはない（4:3 の高さを引き継ぐ） */
+  panelHeight: number;
   /** 常に手前に表示 */
   alwaysOnTop: boolean;
   launchAtLogin: boolean;
@@ -88,6 +93,7 @@ export interface Config {
 export const DEFAULT_SETTINGS: Settings = {
   panelHotkey: 'Control+Alt+Space',
   panelSize: 960,
+  panelHeight: 938,
   alwaysOnTop: false,
   launchAtLogin: false,
   windowPosition: null,

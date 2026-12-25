@@ -5,7 +5,7 @@ import type { ImportResult, PanelApi, PanelEvent } from '../../src/shared/api';
 import type { SystemStats } from '../../src/shared/stats';
 import type { TargetInfo } from '../../src/shared/tileInfo';
 import { expect } from '@playwright/test';
-import { DEFAULT_SETTINGS, GRID_W, type Config, type DockState, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
+import { DEFAULT_SETTINGS, GRID_H, GRID_W, type Config, type DockState, type HotkeyStatus, type InstalledApp, type LaunchResult, type Settings, type Tile } from '../../src/shared/types';
 
 export interface MockOptions {
   config: Config;
@@ -145,10 +145,11 @@ export interface GridGeom {
 export async function grid(page: Page): Promise<GridGeom> {
   const b = (await page.getByTestId('panel').boundingBox())!;
   const u = b.width / GRID_W;
+  const uy = b.height / GRID_H;
   return {
     u,
-    pt: (x, y) => [b.x + x * u, b.y + y * u],
-    box: (x, y, w, h) => ({ x: b.x + x * u, y: b.y + y * u, width: w * u, height: h * u }),
+    pt: (x, y) => [b.x + x * u, b.y + y * uy],
+    box: (x, y, w, h) => ({ x: b.x + x * u, y: b.y + y * uy, width: w * u, height: h * uy }),
   };
 }
 

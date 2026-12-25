@@ -79,11 +79,15 @@ export function Panel(props: Props) {
     setPreview(p);
   };
 
-  const unitPx = () => panelRef.current!.getBoundingClientRect().width / GRID_W;
+  /** 横と縦の 1 目盛り（px）。パネルの縦横比で目盛りも縦長・横長になる */
+  const unitPx = () => {
+    const box = panelRef.current!.getBoundingClientRect();
+    return { ux: box.width / GRID_W, uy: box.height / GRID_H };
+  };
   const toUnits = (e: { clientX: number; clientY: number }): Point => {
     const box = panelRef.current!.getBoundingClientRect();
-    const u = box.width / GRID_W;
-    return { x: (e.clientX - box.left) / u, y: (e.clientY - box.top) / u };
+    const { ux, uy } = unitPx();
+    return { x: (e.clientX - box.left) / ux, y: (e.clientY - box.top) / uy };
   };
 
   const end = (commit: boolean) => {
@@ -141,9 +145,9 @@ export function Panel(props: Props) {
       showPreview({ rect, valid, guides: [], tileId: null });
       return;
     }
-    const u = unitPx();
-    const dx = Math.round(dxPx / u);
-    const dy = Math.round(dyPx / u);
+    const { ux, uy } = unitPx();
+    const dx = Math.round(dxPx / ux);
+    const dy = Math.round(dyPx / uy);
     const others = tiles.filter((t) => t.id !== g.tileId);
     const snapped =
       g.kind === 'move'

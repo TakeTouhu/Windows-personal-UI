@@ -1,4 +1,4 @@
-import { GRID_PAD, GRID_W, HEADER_H, type Rect } from './types';
+import { FOOTER_H, GRID_H, GRID_PAD, GRID_W, HEADER_H, type Rect } from './types';
 import type { Box } from './windowFit';
 
 /** タイルの内側の余白（.tile の padding）。グリッド同士のすき間はこの 2 倍 */
@@ -9,15 +9,22 @@ export const TILE_INSET = 8;
  * パネルの中身は縮小率 zoom で縮むので、CSS の値に zoom を掛けてから窓の位置を足す。
  */
 export function dockRect(tile: Rect, win: Box, zoom: number): Box {
-  const cssWidth = win.width / zoom;
-  const unit = (cssWidth - 2 * GRID_PAD) / GRID_W;
-  const left = GRID_PAD + tile.x * unit + TILE_INSET;
-  const top = HEADER_H + GRID_PAD + tile.y * unit + TILE_INSET;
+  const { ux, uy } = gridUnits(win.width / zoom, win.height / zoom);
+  const left = GRID_PAD + tile.x * ux + TILE_INSET;
+  const top = HEADER_H + GRID_PAD + tile.y * uy + TILE_INSET;
   return {
     x: Math.round(win.x + left * zoom),
     y: Math.round(win.y + top * zoom),
-    width: Math.round((tile.w * unit - 2 * TILE_INSET) * zoom),
-    height: Math.round((tile.h * unit - 2 * TILE_INSET) * zoom),
+    width: Math.round((tile.w * ux - 2 * TILE_INSET) * zoom),
+    height: Math.round((tile.h * uy - 2 * TILE_INSET) * zoom),
+  };
+}
+
+/** パネルの大きさ（CSS px）から、グリッドの横と縦の 1 目盛り（CSS px）。パネルの縦横比で目盛りも縦長・横長になる */
+export function gridUnits(cssWidth: number, cssHeight: number): { ux: number; uy: number } {
+  return {
+    ux: (cssWidth - 2 * GRID_PAD) / GRID_W,
+    uy: (cssHeight - HEADER_H - FOOTER_H - 2 * GRID_PAD) / GRID_H,
   };
 }
 

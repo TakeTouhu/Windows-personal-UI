@@ -48,6 +48,8 @@ function sizedWindow(zoom = 1) {
     getBounds: () => bounds,
     setBounds: vi.fn((b: typeof bounds) => (bounds = b)),
     setResizable: vi.fn(),
+    setMinimumSize: vi.fn(),
+    setMaximumSize: vi.fn(),
     isAlwaysOnTop: () => false,
     setAlwaysOnTop: vi.fn(),
     isMinimized: () => false,
@@ -56,25 +58,25 @@ function sizedWindow(zoom = 1) {
   return Object.assign(win, { webContents });
 }
 
-describe('PanelController: ドラッグでの大きさ変更', () => {
-  it('ドラッグ中は 4:3 に合わせた大きさにする', () => {
+describe('PanelController: ドラッグでの大きさ変更（縦横自由）', () => {
+  it('ドラッグは Windows に任せる（4:3 に直さない）', () => {
     const win = sizedWindow();
     new PanelController(win as never);
     const e = { preventDefault: vi.fn() };
-    win.emit('will-resize', e, { x: 100, y: 50, width: 1200, height: 900 }, { edge: 'right' });
-    expect(e.preventDefault).toHaveBeenCalled();
-    expect(win.setBounds).toHaveBeenCalledWith({ x: 100, y: 50, width: 1200, height: 1118 });
+    win.emit('will-resize', e, { x: 100, y: 50, width: 1200, height: 600 }, { edge: 'bottom-right' });
+    expect(e.preventDefault).not.toHaveBeenCalled();
+    expect(win.setBounds).not.toHaveBeenCalled();
   });
 
-  it('ドラッグを終えたら、決めた横幅と位置を知らせる', () => {
+  it('ドラッグを終えたら、そのときの幅・高さ（CSS px）と位置を知らせる', () => {
     const win = sizedWindow(0.8);
     const c = new PanelController(win as never);
     const cb = vi.fn();
     c.onResized(cb);
-    win.emit('will-resize', { preventDefault: vi.fn() }, { x: 100, y: 50, width: 1000, height: 900 }, { edge: 'right' });
-    expect(win.webContents.setZoomFactor).toHaveBeenCalledWith(1);
+    win.emit('will-resize', { preventDefault: vi.fn() }, { x: 100, y: 50, width: 1000, height: 600 }, { edge: 'right' });
+    win.setBounds({ x: 100, y: 50, width: 1000, height: 600 });
     win.emit('resized');
-    expect(cb).toHaveBeenCalledWith({ panelSize: 1000, position: { x: 100, y: 50 } });
+    expect(cb).toHaveBeenCalledWith({ panelSize: 1250, panelHeight: 750, position: { x: 100, y: 50 } });
   });
 
   it('resized が来なくても、ドラッグが止まって少し経てば知らせる', () => {
@@ -102,11 +104,13 @@ describe('PanelController: ドラッグでの大きさ変更', () => {
     expect(cb).not.toHaveBeenCalled();
   });
 
-  it('設定の反映で大きさを変えられない状態に戻さない', () => {
+  it('設定の反映: 幅と高さをそのまま使い、ドラッグできる最小・最大の大きさを決める', () => {
     const win = sizedWindow();
     const c = new PanelController(win as never);
-    c.apply({ panelHotkey: 'Control+Alt+Space', panelSize: 1200, alwaysOnTop: false, launchAtLogin: false, windowPosition: null });
-    expect(win.setBounds).toHaveBeenCalled();
+    c.apply({ panelHotkey: 'Control+Alt+Space', panelSize: 1400, panelHeight: 700, alwaysOnTop: false, launchAtLogin: false, windowPosition: null });
+    expect(win.setBounds).toHaveBeenCalledWith({ x: 100, y: 50, width: 1400, height: 700 });
+    expect(win.setMinimumSize).toHaveBeenLastCalledWith(720, 480);
+    expect(win.setMaximumSize).toHaveBeenLastCalledWith(2560, 1600);
     expect(win.setResizable).not.toHaveBeenCalledWith(false);
   });
 });

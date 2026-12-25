@@ -21,7 +21,7 @@ test('rejects non-object and unsupported version', () => {
 
 test('repairs settings field by field', () => {
   const r = parseConfig({ version: 1, settings: { panelSize: 5000, alwaysOnTop: 'yes', panelHotkey: 'Control+Alt+P' }, tiles: [] });
-  expect(r.ok && r.config.settings).toEqual({ ...DEFAULT_SETTINGS, panelSize: 1600, panelHotkey: 'Control+Alt+P' });
+  expect(r.ok && r.config.settings).toEqual({ ...DEFAULT_SETTINGS, panelSize: 2560, panelHeight: 1600, panelHotkey: 'Control+Alt+P' });
 });
 
 test('drops structurally invalid or overlapping tiles, repairs soft fields', () => {
@@ -94,7 +94,7 @@ test('以前の版の設定はそのまま読め、廃止した項目は修理�
   expect(r).toMatchObject({ ok: true, dropped: 0, repaired: 0 });
   if (!r.ok) return;
   expect(r.config.tiles[0]).toEqual({ id: 'a', x: 2, y: 2, w: 18, h: 18, label: '設定', trigger: 'double', hotkey: null, target: { kind: 'system', presetId: 'settings-home' } });
-  expect(r.config.settings).toEqual({ panelHotkey: 'Control+Alt+Space', panelSize: 720, alwaysOnTop: false, launchAtLogin: true, windowPosition: null });
+  expect(r.config.settings).toEqual({ panelHotkey: 'Control+Alt+Space', panelSize: 720, panelHeight: 758, alwaysOnTop: false, launchAtLogin: true, windowPosition: null });
 });
 
 test('右側（x が 60 以上）に置いたグリッドも有効', () => {
@@ -115,8 +115,9 @@ test('alwaysOnTop は真偽値だけ、既定はオフ', () => {
   expect(DEFAULT_SETTINGS.alwaysOnTop).toBe(false);
 });
 
-test('既定のパネル横幅は 960、範囲は 720〜1600', () => {
+test('既定のパネルは 960×938、横幅は 720 以上', () => {
   expect(DEFAULT_SETTINGS.panelSize).toBe(960);
+  expect(DEFAULT_SETTINGS.panelHeight).toBe(938);
   expect(settingsOf({ panelSize: 100 }).panelSize).toBe(720);
 });
 
@@ -157,4 +158,17 @@ test('表示のしかた: クリックで起動のタイルの dock は黙って
   const r = parse1({ ...calcTile, display: 'launch', dock: { closed: true } });
   expect(r.ok && r.config.tiles[0].dock).toBeUndefined();
   expect(r.ok && r.repaired).toBe(0);
+});
+
+test('パネルの高さ: 以前の設定（高さなし）は 4:3 の高さを引き継ぎ、直した数に数えない', () => {
+  const r = parseConfig({ version: 1, settings: { panelSize: 1200, panelHotkey: 'Control+Alt+Space' }, tiles: [] });
+  expect(r.ok && r.config.settings.panelHeight).toBe(1118);
+  expect(r.ok && r.repaired).toBe(0);
+});
+
+test('パネルの大きさ: 幅は 720〜2560、高さは 480〜1600 に収める', () => {
+  const r = parseConfig({ version: 1, settings: { panelSize: 3000, panelHeight: 100 }, tiles: [] });
+  expect(r.ok && r.config.settings).toMatchObject({ panelSize: 2560, panelHeight: 480 });
+  const r2 = parseConfig({ version: 1, settings: { panelSize: 1400, panelHeight: 9000 }, tiles: [] });
+  expect(r2.ok && r2.config.settings).toMatchObject({ panelSize: 1400, panelHeight: 1600 });
 });

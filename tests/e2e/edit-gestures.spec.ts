@@ -90,3 +90,16 @@ test('double click in edit mode opens the dialog and does not launch', async ({ 
   await expect(page.getByTestId('tile-dialog')).toBeVisible();
   expect(await calls(page, 'launch')).toEqual([]);
 });
+
+test('横長のパネル: グリッドは領域いっぱいに伸び、ドラッグで作るグリッドの目盛りも横と縦で別に数える', async ({ page }) => {
+  await page.setViewportSize({ width: 1640, height: 700 });
+  await openPanel(page, { config: configWith([]) });
+  const box = (await page.getByTestId('panel').boundingBox())!;
+  expect(box.width).toBeCloseTo(1600, 0);
+  expect(box.height).toBeCloseTo(700 - 168 - 40 - 40, 0);
+  await enterEdit(page);
+  const g = await grid(page);
+  await drag(page, g.pt(10.5, 10.5), g.pt(29.5, 39.5));
+  const saved = (await calls(page, 'saveConfig')).at(-1)![0] as Config;
+  expect(saved.tiles[0]).toMatchObject({ x: 10, y: 10, w: 20, h: 30 });
+});

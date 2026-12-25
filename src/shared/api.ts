@@ -8,7 +8,7 @@ export type PanelEvent =
   | { type: 'shown' }
   | { type: 'hidden' }
   /** ドラッグでウィンドウの大きさが変わった（本体は保存済み） */
-  | { type: 'panel-size'; panelSize: number }
+  | { type: 'panel-size'; panelSize: number; panelHeight: number }
   /** パネル上に表示するグリッドの状態（tileId ごと）と、知らせること */
   | { type: 'dock-state'; states: Record<string, DockState>; notice: string | null };
 

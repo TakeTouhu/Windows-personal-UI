@@ -24,7 +24,7 @@ test('size slider moves in 20px steps between the limits', async ({ page }) => {
   await page.getByTestId('open-settings').click();
   const size = page.getByTestId('settings-size');
   await expect(size).toHaveAttribute('min', '720');
-  await expect(size).toHaveAttribute('max', '1600');
+  await expect(size).toHaveAttribute('max', '2560');
   await expect(size).toHaveAttribute('step', '20');
   await expect(page.getByTestId('settings-size-value')).toHaveText('960px');
 });
@@ -121,14 +121,16 @@ test('cancelled export says nothing; a failed export is reported', async ({ page
   await expect(page.getByTestId('toast')).toHaveText('書き出せませんでした');
 });
 
-test('設定: 見出しと × があり、大きさは横幅で 720〜1600、隠す設定はない', async ({ page }) => {
+test('設定: 見出しと × があり、大きさは幅 720〜2560・高さ 480〜1600、隠す設定はない', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
   await page.getByTestId('open-settings').click();
   const dlg = page.getByTestId('settings-dialog');
   await expect(dlg.getByTestId('dialog-title')).toHaveText('設定');
-  await expect(dlg).toContainText('パネルの横幅');
+  await expect(dlg).toContainText('パネルの大きさ');
   await expect(page.getByTestId('settings-size')).toHaveAttribute('min', '720');
-  await expect(page.getByTestId('settings-size')).toHaveAttribute('max', '1600');
+  await expect(page.getByTestId('settings-size')).toHaveAttribute('max', '2560');
+  await expect(page.getByTestId('settings-height')).toHaveAttribute('min', '480');
+  await expect(page.getByTestId('settings-height')).toHaveAttribute('max', '1600');
   await expect(page.getByTestId('settings-hide-on-blur')).toHaveCount(0);
   await expect(page.getByTestId('settings-hide-after-launch')).toHaveCount(0);
   await expect(dlg).toHaveCSS('border-top-left-radius', '12px');
@@ -138,9 +140,18 @@ test('設定: 見出しと × があり、大きさは横幅で 720〜1600、隠
 
 test('ドラッグで変えた横幅が設定に出て、別の変更を保存しても戻らない', async ({ page }) => {
   await openPanel(page, { config: configWith([]) });
-  await page.evaluate(() => (window as unknown as { __emit(e: unknown): void }).__emit({ type: 'panel-size', panelSize: 1200 }));
+  await page.evaluate(() => (window as unknown as { __emit(e: unknown): void }).__emit({ type: 'panel-size', panelSize: 1200, panelHeight: 640 }));
   await page.getByTestId('open-settings').click();
   await expect(page.getByTestId('settings-size-value')).toHaveText('1200px');
+  await expect(page.getByTestId('settings-height-value')).toHaveText('640px');
   await page.getByTestId('settings-login').check();
-  expect((await lastSaved(page)).settings).toMatchObject({ launchAtLogin: true, panelSize: 1200 });
+  expect((await lastSaved(page)).settings).toMatchObject({ launchAtLogin: true, panelSize: 1200, panelHeight: 640 });
+});
+
+test('パネルの高さのスライダーで高さを変えられる', async ({ page }) => {
+  await openPanel(page, { config: configWith([]) });
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('settings-height').fill('700');
+  await expect(page.getByTestId('settings-height-value')).toHaveText('700px');
+  expect((await lastSaved(page)).settings).toMatchObject({ panelHeight: 700 });
 });
