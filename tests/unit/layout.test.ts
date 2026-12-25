@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { Tile } from '../../src/shared/types';
 import {
+  growToFit,
+  minUnits,
   applyQuickSize,
   applyResize,
   canPlace,
@@ -146,3 +148,36 @@ describe('すぐ選べるサイズと追加の場所', () => {
       expect(moveRect({ x: 0, y: 0, w: 20, h: 20 }, 100, 100)).toEqual({ x: 60, y: 40, w: 20, h: 20 });
     });
   });
+
+describe('アプリの大きさまでグリッドを広げる', () => {
+  const t = (id: string, x: number, y: number, w: number, h: number) => ({ id, x, y, w, h, label: id, trigger: 'double' as const, hotkey: null, target: null });
+
+  test('minUnits: 見た目の最小の大きさ（内側の余白 8px を足す）が入る目盛り数', () => {
+    expect(minUnits({ width: 300, height: 500 }, { ux: 11.5, uy: 11.5 })).toEqual({ w: 28, h: 45 });
+    expect(minUnits({ width: 184, height: 184 }, { ux: 10, uy: 10 })).toEqual({ w: 20, h: 20 });
+  });
+
+  test('growToFit: まず左上をそのままに右と下へ広げる', () => {
+    expect(growToFit([t('a', 0, 0, 20, 20)], 'a', 28, 45)).toEqual({ x: 0, y: 0, w: 28, h: 45 });
+  });
+
+  test('growToFit: 小さくはしない（足りている向きはそのまま）', () => {
+    expect(growToFit([t('a', 0, 0, 40, 20)], 'a', 28, 45)).toEqual({ x: 0, y: 0, w: 40, h: 45 });
+    expect(growToFit([t('a', 5, 5, 40, 50)], 'a', 28, 45)).toEqual({ x: 5, y: 5, w: 40, h: 50 });
+  });
+
+  test('growToFit: 隣に重なるなら、同じ大きさの入る空き場所のうち元の左上にいちばん近い所へ移す', () => {
+    const tiles = [t('a', 0, 0, 20, 20), t('b', 25, 0, 10, 10)];
+    expect(growToFit(tiles, 'a', 28, 45)).toEqual({ x: 0, y: 10, w: 28, h: 45 });
+  });
+
+  test('growToFit: パネルの右端・下端からはみ出すなら、内側の空き場所へ', () => {
+    expect(growToFit([t('a', 70, 50, 10, 10)], 'a', 28, 45)).toEqual({ x: 52, y: 15, w: 28, h: 45 });
+  });
+
+  test('growToFit: どこにも入らなければ null', () => {
+    const tiles = [t('a', 0, 0, 20, 20), t('b', 20, 0, 60, 60), t('c', 0, 20, 20, 40)];
+    expect(growToFit(tiles, 'a', 28, 45)).toBeNull();
+    expect(growToFit([t('a', 0, 0, 20, 20)], 'a', 81, 10)).toBeNull();
+  });
+});

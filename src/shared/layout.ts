@@ -229,3 +229,45 @@ export function findAddSpot(tiles: Tile[]): Rect | null {
   }
   return null;
 }
+
+/** 内側の余白（.tile の padding、dockGeometry の TILE_INSET と同じ値） */
+const INSET = 8;
+
+/**
+ * 見た目の最小の大きさ（CSS px）が入るのに必要な目盛り数。
+ * 1 目盛り ux・uy（CSS px）と、内側の余白（左右・上下に 8px ずつ）から求める。
+ */
+export function minUnits(min: { width: number; height: number }, u: { ux: number; uy: number }): { w: number; h: number } {
+  // 割り切れるときに小数の誤差で 1 目盛り多くならないよう、ほんの少し引いてから切り上げる
+  const need = (px: number, unit: number) => Math.ceil((px + 2 * INSET) / unit - 1e-9);
+  return { w: need(min.width, u.ux), h: need(min.height, u.uy) };
+}
+
+/**
+ * グリッド id を、少なくとも w×h 目盛りの大きさにした置き場所。小さくはしない。
+ * まず左上をそのままに右と下へ広げ、重なる・はみ出すなら、その大きさが入る空き場所のうち
+ * 元の左上にいちばん近い所へ移す。どこにも入らなければ null。
+ */
+export function growToFit(tiles: Tile[], id: string, w: number, h: number): Rect | null {
+  const tile = tiles.find((t) => t.id === id);
+  if (!tile) return null;
+  const W = Math.max(tile.w, w);
+  const H = Math.max(tile.h, h);
+  if (W > GRID_W || H > GRID_H) return null;
+  const grown = { x: tile.x, y: tile.y, w: W, h: H };
+  if (canPlace(grown, tiles, id)) return grown;
+  let best: Rect | null = null;
+  let bestD = Infinity;
+  for (let y = 0; y <= GRID_H - H; y++) {
+    for (let x = 0; x <= GRID_W - W; x++) {
+      const d = (x - tile.x) ** 2 + (y - tile.y) ** 2;
+      if (d >= bestD) continue;
+      const r = { x, y, w: W, h: H };
+      if (canPlace(r, tiles, id)) {
+        best = r;
+        bestD = d;
+      }
+    }
+  }
+  return best;
+}
