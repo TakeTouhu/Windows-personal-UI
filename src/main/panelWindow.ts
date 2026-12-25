@@ -10,10 +10,16 @@ const MOVE_SAVE_DELAY_MS = 500;
 
 /** 保存位置と画面の構成から、ウィンドウの位置・大きさ・縮小率を決める */
 function fit(settings: Settings, saved: Point | null): { bounds: Box; zoom: number } {
+  return fitSize({ width: settings.panelSize, height: settings.panelHeight }, saved);
+}
+
+function fitSize(size: { width: number; height: number }, saved: Point | null): { bounds: Box; zoom: number } {
   const displays = screen.getAllDisplays().map((d) => d.workArea);
   const fallback = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  return placeWindow({ width: settings.panelSize, height: settings.panelHeight }, saved, displays, fallback);
+  return placeWindow(size, saved, displays, fallback);
 }
+
+const clampTo = (v: number, lo: number, hi: number) => Math.min(Math.max(Math.round(v), lo), hi);
 
 export function createPanelWindow(settings: Settings, icon: string): BrowserWindow {
   const { bounds, zoom } = fit(settings, settings.windowPosition);
@@ -101,14 +107,19 @@ export class PanelController {
   apply(settings: Settings): void {
     if (this.win.isAlwaysOnTop() !== settings.alwaysOnTop) this.win.setAlwaysOnTop(settings.alwaysOnTop);
     const cur = this.win.getBounds();
-    const { bounds, zoom } = fit(settings, { x: cur.x, y: cur.y });
+    this.place(fit(settings, { x: cur.x, y: cur.y }));
+  }
+
+  /** 位置・大きさ・縮小率を反映する。新しい大きさが古い制限で止められないよう、制限を先に変える */
+  private place({ bounds, zoom }: { bounds: Box; zoom: number }): void {
+    const cur = this.win.getBounds();
+    this.limitSize(zoom);
     if (bounds.width !== cur.width || bounds.height !== cur.height || bounds.x !== cur.x || bounds.y !== cur.y) {
       this.applying = true;
       this.win.setBounds(bounds);
       this.applying = false;
     }
     if (this.win.webContents.getZoomFactor() !== zoom) this.win.webContents.setZoomFactor(zoom);
-    this.limitSize(zoom);
   }
 
   /** ドラッグで変えられる大きさ（縮小表示のときは同じ比率で小さく） */
@@ -129,9 +140,13 @@ export class PanelController {
     this.dragTimer = null;
     if (!this.dragging || this.win.isDestroyed()) return;
     this.dragging = false;
+    // 離したときの大きさを、次に起動したとき・設定を反映したときと同じ計算で決め直す（そのあと大きさが跳ねないように）。
+    // 等倍で画面に入れば縮小表示をやめ、作業領域からはみ出していれば内側へ戻す
     const b = this.win.getBounds();
-    const zoom = this.win.webContents.getZoomFactor();
-    this.resizedCb?.({ panelSize: Math.round(b.width / zoom), panelHeight: Math.round(b.height / zoom), position: { x: b.x, y: b.y } });
+    const size = { width: clampTo(b.width, PANEL_MIN, PANEL_MAX), height: clampTo(b.height, PANEL_MIN_H, PANEL_MAX_H) };
+    this.place(fitSize(size, { x: b.x, y: b.y }));
+    const a = this.win.getBounds();
+    this.resizedCb?.({ panelSize: size.width, panelHeight: size.height, position: { x: a.x, y: a.y } });
   }
 
   /** 大きさは Windows のドラッグに任せ（最小・最大は limitSize）、止まったら知らせる */
