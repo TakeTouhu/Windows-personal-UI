@@ -72,8 +72,12 @@ export function fakeApi(wins: FakeWin[]) {
     activate: (h) => void calls.push(['activate', h]),
     foreground: () => fg,
   };
-  const of = (name: string) => calls.filter((c) => c[0] === name);
-  return { api, calls, of, wins, setForeground: (h: Hwnd | null) => (fg = h), clear: () => (calls.length = 0), listed: () => listed };
+  /** 最小の大きさを測るための 1×1 の配置 */
+  const isMeasure = (c: unknown[]) => c[0] === 'place' && (c[2] as PxBox).width === 1 && (c[2] as PxBox).height === 1;
+  /** name の呼び出し。place は、最小の大きさを測る 1×1 の配置を除く（それは measures() で見る） */
+  const of = (name: string) => calls.filter((c) => c[0] === name && !isMeasure(c));
+  const measures = () => calls.filter(isMeasure);
+  return { api, calls, of, measures, wins, setForeground: (h: Hwnd | null) => (fg = h), clear: () => (calls.length = 0), listed: () => listed };
 }
 
 export const GEOM: PanelGeom = { bounds: { x: 100, y: 50, width: 960, height: 938 }, zoom: 1, minimized: false, alwaysOnTop: false };
@@ -96,6 +100,7 @@ export function deps(api: WinApi, records: DockRecord[] = []) {
     now: () => now,
     toScreen: (r) => r,
     setClosed: vi.fn(),
+    setMin: vi.fn(),
     records: { load: () => records, save: (r) => void saved.push(r) },
     emit: (states, notice) => void emits.push({ states: { ...states }, notice }),
   };

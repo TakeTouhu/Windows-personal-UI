@@ -104,6 +104,13 @@ function start(): void {
           };
           store.save(config);
         },
+        setMin: (tileId, min) => {
+          config = {
+            ...config,
+            tiles: config.tiles.map((t) => (t.id === tileId && displayOf(t) === 'dock' ? { ...t, dock: { ...t.dock, min } } : t)),
+          };
+          store.save(config);
+        },
         records: dockRecordFile(app.getPath('userData')),
         emit: (states, notice) => controller.send({ type: 'dock-state', states, notice }),
       })

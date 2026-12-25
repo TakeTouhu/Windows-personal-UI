@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DockManager } from '../../src/main/dock';
-import { calcTile, deps, fakeApi, fakeWin, GEOM, PLACED } from './dockFakes';
+import { calcTile, deps, fakeApi, fakeWin, GEOM, PLACED, WANT } from './dockFakes';
 
 const H = 1n;
 
@@ -113,18 +113,13 @@ describe('DockManager: すでに開いている窓を貼り付ける', () => {
     expect(t.lastState()).toEqual({ c: 'closed' });
   });
 
-  it('はみ出し: アプリの最小の大きさがグリッドより大きいと、貼り付けごとに 1 回だけ知らせる', () => {
+  it('はみ出し: 最小の大きさを測れたアプリは、はみ出させずに「入りきりません」にする（はみ出しのお知らせは出さない）', () => {
     const f = fakeApi([fakeWin(1, {}, { min: { width: 336, height: 500 } })]);
     const t = deps(f.api);
     const m = new DockManager(t.d);
     m.update([calcTile()], GEOM);
-    expect(t.emits.at(-1)?.notice).toBe('電卓はグリッドより大きいため、はみ出しています');
-    const n = t.emits.length;
-    m.update([calcTile()], { ...GEOM, bounds: { ...GEOM.bounds, x: 200 } });
-    m.tick();
-    expect(t.emits.slice(n).every((e) => e.notice === null)).toBe(true);
-    // 見える枠の左上はグリッドに合っている
-    expect(f.wins[0].rect.x + 7).toBe(128 + 100);
+    expect(t.emits.every((e) => e.notice === null)).toBe(true);
+    expect(t.lastState()).toEqual({ c: 'nospace' });
   });
 
   it('やめる: クリックで起動に変えると、常に手前を外して元の位置に戻す', () => {
@@ -490,5 +485,83 @@ describe('DockManager: 最終レビューの修正', () => {
     expect(f.listed()).toBe(before);
     m.tick();
     expect(f.listed()).toBe(before + 1);
+  });
+});
+
+describe('DockManager: アプリの最小の大きさ（グリッドからはみ出さない）', () => {
+  /** 最小 320×500 の電卓（見える枠は 306×493） */
+  const big = () => fakeWin(1, {}, { min: { width: 320, height: 500 } });
+
+  it('貼り付けるとき、グリッドの左上に 1×1 で置いて最小の見える枠を測り、CSS px で知らせる', () => {
+    const f = fakeApi([big()]);
+    const t = deps(f.api);
+    new DockManager(t.d).update([calcTile()], GEOM);
+    expect(f.measures()).toEqual([['place', H, { x: WANT.x, y: WANT.y, width: 1, height: 1 }]]);
+    expect(t.d.setMin).toHaveBeenCalledWith('c', { width: 306, height: 493 });
+  });
+
+  it('縮小表示（zoom 0.5）では、CSS px に直すと 2 倍になる', () => {
+    const f = fakeApi([big()]);
+    const t = deps(f.api);
+    new DockManager(t.d).update([calcTile()], { ...GEOM, bounds: { ...GEOM.bounds, width: 480, height: 469 }, zoom: 0.5 });
+    expect(t.d.setMin).toHaveBeenCalledWith('c', { width: 612, height: 986 });
+  });
+
+  it('表示倍率 150%（DIP の 1.5 倍の画素）では、1.5 で割る', () => {
+    const f = fakeApi([big()]);
+    const t = deps(f.api);
+    t.d.toScreen = (r) => ({ x: Math.round(r.x * 1.5), y: Math.round(r.y * 1.5), width: Math.round(r.width * 1.5), height: Math.round(r.height * 1.5) });
+    new DockManager(t.d).update([calcTile()], GEOM);
+    expect(t.d.setMin).toHaveBeenCalledWith('c', { width: 204, height: 329 });
+  });
+
+  it('最小より小さいグリッドには置かず、窓を隠して「入りきりません」（nospace）にする', () => {
+    const f = fakeApi([big()]);
+    const t = deps(f.api);
+    new DockManager(t.d).update([calcTile()], GEOM);
+    expect(f.of('place')).toEqual([]);
+    expect(f.of('minimize')).toEqual([['minimize', H]]);
+    expect(f.of('raise')).toEqual([]);
+    expect(t.lastState()).toEqual({ c: 'nospace' });
+  });
+
+  it('グリッドが広がったら、窓を戻して貼り付ける', () => {
+    const f = fakeApi([big()]);
+    const t = deps(f.api);
+    const m = new DockManager(t.d);
+    m.update([calcTile()], GEOM);
+    f.clear();
+    m.update([calcTile({ window: '電卓' }, { w: 40, h: 60 })], GEOM);
+    expect(f.calls.map((c) => c[0])).toEqual(['restore', 'place', 'raise']);
+    expect(t.lastState()).toEqual({ c: 'docked' });
+  });
+
+  it('入りきらない間は、1 秒ごとの確認や復帰で窓を出さない', () => {
+    const f = fakeApi([big()]);
+    const m = new DockManager(deps(f.api).d);
+    m.update([calcTile()], GEOM);
+    m.onMinimize();
+    f.clear();
+    m.onRestore();
+    m.tick();
+    expect(f.of('restore')).toEqual([]);
+    expect(f.of('place')).toEqual([]);
+  });
+
+  it('測れないとき（最小の大きさのない窓）は、これまでどおり置く', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const t = deps(f.api);
+    new DockManager(t.d).update([calcTile()], GEOM);
+    expect(t.d.setMin).not.toHaveBeenCalled();
+    expect(f.of('place')).toEqual([['place', H, PLACED]]);
+    expect(t.lastState()).toEqual({ c: 'docked' });
+  });
+
+  it('測れなくても、保存してある最小の大きさ（CSS px）より小さいグリッドには置かない', () => {
+    const f = fakeApi([fakeWin(1)]);
+    const t = deps(f.api);
+    new DockManager(t.d).update([calcTile({ window: '電卓', min: { width: 306, height: 493 } })], GEOM);
+    expect(f.of('place')).toEqual([]);
+    expect(t.lastState()).toEqual({ c: 'nospace' });
   });
 });

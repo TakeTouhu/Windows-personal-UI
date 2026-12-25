@@ -38,6 +38,12 @@ describe.skipIf(process.platform !== 'win32')('Windows の窓の操作（メモ�
     expect(Math.abs(placed.x - 100)).toBeLessThanOrEqual(10);
     expect(Math.abs(placed.width - 600)).toBeLessThanOrEqual(10);
 
+    // 1×1 に置いても、アプリの最小の大きさまでしか縮まない（貼り付けるときに最小の大きさを測る方法）
+    expect(api.place(hwnd, { x: 100, y: 100, width: 1, height: 1 })).toBe(true);
+    const smallest = api.frame(hwnd)!;
+    expect(smallest.width).toBeGreaterThan(1);
+    expect(smallest.height).toBeGreaterThan(1);
+
     api.minimize(hwnd);
     expect(api.list().find((w) => w.hwnd === hwnd)?.minimized).toBe(true);
     api.restore(hwnd);

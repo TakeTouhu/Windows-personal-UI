@@ -37,6 +37,8 @@ export interface DockDeps {
   toScreen(r: Box): PxBox;
   /** 利用者が窓を閉じた・「開く」を押した（本体の設定に保存する） */
   setClosed(tileId: string, closed: boolean): void;
+  /** 貼り付けたときに測ったアプリの最小の見える大きさ（CSS px。本体の設定に保存する） */
+  setMin(tileId: string, min: { width: number; height: number }): void;
   records: { load(): DockRecord[]; save(r: DockRecord[]): void };
   /** 状態が変わったとき・お知らせがあるときに画面へ */
   emit(states: Record<string, DockState>, notice: string | null): void;
@@ -57,6 +59,8 @@ interface Slot {
   noticed: boolean;
   /** こちらで常に手前にした */
   topmost: boolean;
+  /** 貼り付けたときに測った最小の見える枠（画素）。測れなかったら null */
+  minPx: { width: number; height: number } | null;
   /** 起動して窓を待っている間: 起動した時刻と、その前からあった窓。title があれば、そのタイトルの窓だけを待つ */
   start: { since: number; before: Set<Hwnd>; title?: string } | null;
 }
@@ -115,7 +119,7 @@ export class DockManager {
       const s = this.slots.get(tileId);
       if (s) s.tile = tile;
       else {
-        const slot: Slot = { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, stale: false, noticed: false, topmost: false, start: null };
+        const slot: Slot = { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, stale: false, noticed: false, topmost: false, minPx: null, start: null };
         this.slots.set(tileId, slot);
         added.add(slot);
       }
@@ -374,6 +378,7 @@ export class DockManager {
       return;
     }
     if (w.minimized) this.q(() => win.restore(w.hwnd), undefined);
+    this.measure(s);
     if (!this.placeSlot(s)) return;
     this.q(() => win.raise(w.hwnd), undefined);
     if (this.geom?.alwaysOnTop) {
@@ -382,7 +387,39 @@ export class DockManager {
     }
   }
 
-  /** 見える枠をグリッドに合わせる。はみ出したら 1 回だけ知らせる */
+  /** DIP 1 あたりの画素数（表示倍率） */
+  private scale(): number {
+    const b = this.geom!.bounds;
+    return this.deps.toScreen({ x: b.x, y: b.y, width: 1000, height: 1000 }).width / 1000;
+  }
+
+  /**
+   * アプリの最小の見える大きさを測る: グリッドの左上に 1×1 で置くと、アプリの最小の大きさまでしか縮まない。
+   * 測れたら CSS px に直して本体に知らせる（グリッドを広げるため）
+   */
+  private measure(s: Slot): void {
+    const win = this.deps.win;
+    const h = s.hwnd!;
+    const geom = this.geom!;
+    const want = this.deps.toScreen(dockRect(s.tile, geom.bounds, geom.zoom));
+    if (!this.q(() => win.place(h, { x: want.x, y: want.y, width: 1, height: 1 }), false)) return;
+    const f = this.q(() => win.frame(h), null);
+    if (!f || f.width <= 1 || f.height <= 1) return;
+    s.minPx = { width: f.width, height: f.height };
+    const k = this.scale() * geom.zoom;
+    this.deps.setMin(s.tile.id, { width: Math.round(f.width / k), height: Math.round(f.height / k) });
+  }
+
+  /** アプリの最小の見える大きさ（画素）。測った値、なければ保存してある値 */
+  private minPxOf(s: Slot): { width: number; height: number } | null {
+    if (s.minPx) return s.minPx;
+    const m = s.tile.dock?.min;
+    if (!m) return null;
+    const k = this.scale() * this.geom!.zoom;
+    return { width: Math.round(m.width * k), height: Math.round(m.height * k) };
+  }
+
+  /** 見える枠をグリッドに合わせる。グリッドがアプリの最小の大きさより小さければ置かずに隠す */
   private placeSlot(s: Slot): boolean {
     const win = this.deps.win;
     const h = s.hwnd!;
@@ -394,6 +431,21 @@ export class DockManager {
     s.stale = false;
     const geom = this.geom!;
     const want = this.deps.toScreen(dockRect(s.tile, geom.bounds, geom.zoom));
+    const min = this.minPxOf(s);
+    if (min && overflows(want, { ...want, ...min })) {
+      // 入りきらない: 窓を隠して「入りきりません」。グリッドが広がったら置き直す
+      if (s.state !== 'nospace' || !this.q(() => win.isMinimized(h), true)) this.q(() => win.minimize(h), undefined);
+      s.state = 'nospace';
+      s.placed = null;
+      return false;
+    }
+    if (s.state === 'nospace') {
+      this.q(() => win.restore(h), undefined);
+      s.state = 'docked';
+      if (!this.placeSlot(s)) return false;
+      this.q(() => win.raise(h), undefined);
+      return true;
+    }
     const r = this.q(() => win.rect(h), null);
     const f = this.q(() => win.frame(h), null);
     if (!r || !f || !this.q(() => win.place(h, placeForFrame(want, r, f)), false)) {
@@ -423,6 +475,11 @@ export class DockManager {
       }
       const h = s.hwnd;
       if (this.hung(h)) continue;
+      // 入りきらない窓は出さない（グリッドが広がれば placeSlot が戻す）
+      if (s.state === 'nospace') {
+        this.placeSlot(s);
+        continue;
+      }
       this.q(() => this.deps.win.restore(h), undefined);
       if (this.placeSlot(s)) this.q(() => this.deps.win.raise(h), undefined);
     }

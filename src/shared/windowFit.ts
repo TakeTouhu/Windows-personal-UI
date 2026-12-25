@@ -1,4 +1,4 @@
-import { displayOf, FOOTER_H, GRID_H, GRID_PAD, GRID_W, HEADER_H, type Config, type Point, type Tile } from './types';
+import { displayOf, FOOTER_H, GRID_H, GRID_PAD, GRID_W, HEADER_H, type Config, type DockPrefs, type Point, type Tile } from './types';
 
 export interface Box {
   x: number;
@@ -37,23 +37,26 @@ export function placeWindow(size: { width: number; height: number }, saved: Poin
 
 const dockKey = (t: Tile) => JSON.stringify([t.target, t.dock?.window ?? null]);
 
-/** 画面側のタイルの「閉じられています」を、本体の値にする。登録先や使う窓が変わったら外す */
-function keepClosed(r: Tile, main: Tile | undefined): Tile {
+/** 画面側のタイルの「閉じられています」と「最小の大きさ」を、本体の値にする。登録先や使う窓が変わったら外す */
+function keepDockOwned(r: Tile, main: Tile | undefined): Tile {
   if (displayOf(r) !== 'dock') return r;
-  const closed = main && displayOf(main) === 'dock' && dockKey(main) === dockKey(r) && main.dock?.closed;
-  const { closed: _old, ...rest } = r.dock ?? {};
-  return { ...r, dock: closed ? { ...rest, closed: true } : rest };
+  const same = main && displayOf(main) === 'dock' && dockKey(main) === dockKey(r) ? main.dock : undefined;
+  const { closed: _c, min: _m, ...rest } = r.dock ?? {};
+  const dock: DockPrefs = { ...rest };
+  if (same?.closed) dock.closed = true;
+  if (same?.min) dock.min = same.min;
+  return { ...r, dock };
 }
 
 /**
  * 画面側から来た設定を保存するとき、本体が持ち主の値は本体のものを使う（画面側の値は古いことがある）。
- * ウィンドウ位置と、貼り付けた窓を利用者が閉じた印（dock.closed）。
+ * ウィンドウ位置と、貼り付けた窓を利用者が閉じた印（dock.closed）、アプリの最小の大きさ（dock.min）。
  */
 export function keepMainOwned(fromRenderer: Config, main: Config): Config {
   const byId = new Map(main.tiles.map((t) => [t.id, t]));
   return {
     ...fromRenderer,
     settings: { ...fromRenderer.settings, windowPosition: main.settings.windowPosition },
-    tiles: fromRenderer.tiles.map((t) => keepClosed(t, byId.get(t.id))),
+    tiles: fromRenderer.tiles.map((t) => keepDockOwned(t, byId.get(t.id))),
   };
 }

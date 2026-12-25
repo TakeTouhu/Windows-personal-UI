@@ -172,3 +172,13 @@ test('パネルの大きさ: 幅は 720〜2560、高さは 480〜1600 に収め�
   const r2 = parseConfig({ version: 1, settings: { panelSize: 1400, panelHeight: 9000 }, tiles: [] });
   expect(r2.ok && r2.config.settings).toMatchObject({ panelSize: 1400, panelHeight: 1600 });
 });
+
+test('貼り付けたアプリの最小の大きさ（dock.min）を読む。おかしな値は捨てて 1 件の修理', () => {
+  const tile = (dock: unknown) => ({ id: 'a', x: 0, y: 0, w: 20, h: 20, label: '電卓', trigger: 'double', hotkey: null, target: { kind: 'system', presetId: 'calc' }, display: 'dock', dock });
+  const ok = parseConfig({ version: 1, settings: {}, tiles: [tile({ min: { width: 306.4, height: 493 } })] });
+  expect(ok.ok && ok.config.tiles[0].dock).toEqual({ min: { width: 306, height: 493 } });
+  expect(ok.ok && ok.repaired).toBe(0);
+  const bad = parseConfig({ version: 1, settings: {}, tiles: [tile({ min: { width: -1, height: 'x' } })] });
+  expect(bad.ok && bad.config.tiles[0].dock).toEqual({});
+  expect(bad.ok && bad.repaired).toBe(1);
+});

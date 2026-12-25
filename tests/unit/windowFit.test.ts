@@ -80,6 +80,14 @@ describe('keepMainOwned: 「閉じられています」は本体の値を使う'
     expect(keepMainOwned(cfg([tile({ target: { kind: 'system', presetId: 'notepad' }, dock: { closed: true } })]), main).tiles[0].dock).toEqual({});
     expect(keepMainOwned(cfg([tile({ dock: { window: 'メモ' } })]), main).tiles[0].dock).toEqual({ window: 'メモ' });
   });
+  test('アプリの最小の大きさ（dock.min）も本体の値にする。登録先や使う窓を変えたら外す', () => {
+    const main = cfg([tile({ dock: { window: '電卓', min: { width: 306, height: 493 } } })]);
+    const stale = cfg([tile({ dock: { window: '電卓' } })]);
+    expect(keepMainOwned(stale, main).tiles[0].dock).toEqual({ window: '電卓', min: { width: 306, height: 493 } });
+    const changed = cfg([tile({ dock: { window: '別のメモ' } })]);
+    expect(keepMainOwned(changed, main).tiles[0].dock).toEqual({ window: '別のメモ' });
+  });
+
   test('新しいタイル・消したタイル・クリックで起動のタイルはそのまま', () => {
     const launchTile = tile({ id: 'l', display: undefined, dock: undefined, x: 20 });
     const r = keepMainOwned(cfg([tile({ id: 'n', x: 40 }), launchTile]), cfg([tile({ dock: { closed: true } })]));

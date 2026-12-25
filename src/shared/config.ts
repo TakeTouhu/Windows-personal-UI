@@ -145,6 +145,10 @@ function parseDisplay(raw: Record<string, unknown>, target: Target | null, rep: 
     else if (d.window !== undefined) bad = true;
     if (typeof d.closed === 'boolean') dock.closed = d.closed;
     else if (d.closed !== undefined) bad = true;
+    const m = d.min;
+    if (isObj(m) && finite(m.width) && finite(m.height) && m.width > 0 && m.height > 0) {
+      dock.min = { width: Math.round(m.width), height: Math.round(m.height) };
+    } else if (m !== undefined) bad = true;
   }
   // 不正な項目が複数あっても、1 つのグリッドの修理は 1 件と数える
   if (bad) rep.n++;
