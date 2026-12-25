@@ -28,6 +28,11 @@ const DOCK_STATUS: Partial<Record<DockState, string>> = {
   missing: '窓が見つかりません',
   failed: '表示できませんでした',
   taken: 'この窓は別のグリッドに表示中です',
+  nospace: '入りきりません',
+};
+/** 状態の下に出す、どうすればよいか */
+const DOCK_NOTE: Partial<Record<DockState, string>> = {
+  nospace: 'パネルを広げるか、まわりを空けてください',
 };
 /** 「開く」で開き直せる状態 */
 const CAN_OPEN: ReadonlySet<DockState | undefined> = new Set<DockState | undefined>(['closed', 'missing', 'failed', 'taken']);
@@ -35,6 +40,7 @@ const CAN_OPEN: ReadonlySet<DockState | undefined> = new Set<DockState | undefin
 /** パネル上に表示するグリッド。ふだんはアプリの窓の下に隠れ、窓がないときだけ状態と「開く」が見える */
 function DockPlaceholder({ tile, icon, name, state, onOpen }: { tile: Tile; icon: preact.JSX.Element; name: string; state?: DockState; onOpen?(): void }) {
   const status = state ? DOCK_STATUS[state] : undefined;
+  const note = state ? DOCK_NOTE[state] : undefined;
   return (
     <div class={`tile-body tile-body--dock tile-body--${tileLayout(tile.w, tile.h)}`} data-testid="dock-placeholder" data-state={state ?? ''} title={name}>
       {icon}
@@ -45,6 +51,11 @@ function DockPlaceholder({ tile, icon, name, state, onOpen }: { tile: Tile; icon
         {status && (
           <div class="tile-sub" data-testid="dock-status">
             {status}
+          </div>
+        )}
+        {note && (
+          <div class="tile-sub dock-note" data-testid="dock-note">
+            {note}
           </div>
         )}
       </div>

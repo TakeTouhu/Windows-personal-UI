@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { calls, configWith, emit, enterEdit, openPanel } from './fixtures';
+import { calls, configWith, drag, emit, enterEdit, expectBox, grid, openPanel } from './fixtures';
 
 const calc = { kind: 'system' as const, presetId: 'calc' };
 const dockTile = { id: 'a', x: 0, y: 0, w: 20, h: 20, label: '電卓', target: calc, display: 'dock' as const, dock: {} };
@@ -74,4 +74,65 @@ test('検索で絞り込んでも、隠すようには頼まない', async ({ pa
   await page.getByTestId('search-input').fill('メモ');
   await page.waitForTimeout(100);
   expect((await calls(page, 'setDockBlocked')).map((c) => c[0])).toEqual([false]);
+});
+
+test('入りきらないグリッドは「入りきりません」と、どうすればよいかを出す（「開く」は出ない）', async ({ page }) => {
+  await openPanel(page, { config: configWith([dockTile]), dockStates: { a: 'nospace' } });
+  await expect(placeholder(page)).toHaveAttribute('data-state', 'nospace');
+  await expect(page.locator('[data-tile-id="a"] [data-testid="dock-status"]')).toHaveText('入りきりません');
+  await expect(page.locator('[data-tile-id="a"] [data-testid="dock-note"]')).toHaveText('パネルを広げるか、まわりを空けてください');
+  await expect(page.getByTestId('dock-open')).toHaveCount(0);
+});
+
+test('本体がグリッドを広げたら（tiles）、画面の配置も変わる', async ({ page }) => {
+  await openPanel(page, { config: configWith([dockTile]) });
+  await emit(page, { type: 'tiles', tiles: configWith([{ ...dockTile, w: 28, h: 45 }]).tiles });
+  await expectBox(page, '[data-tile-id="a"]', (await grid(page)).box(0, 0, 28, 45));
+});
+
+test.describe('アプリの最小の大きさより小さくできない（960×938 のパネルで 28×45 目盛り）', () => {
+  const sized = { ...dockTile, w: 28, h: 45, dock: { min: { width: 306, height: 493 } } };
+  const refused = async (page: Page) => {
+    await expect(page.getByTestId('toast')).toHaveText('アプリの最小の大きさより小さくできません');
+    expect(await calls(page, 'saveConfig')).toEqual([]);
+  };
+
+  test('1×1 にできない', async ({ page }) => {
+    await openPanel(page, { config: configWith([sized]) });
+    await enterEdit(page);
+    await page.locator('[data-tile-id="a"]').click();
+    await page.getByTestId('quick-1x1').click();
+    await refused(page);
+  });
+
+  test('ドラッグで小さくできない', async ({ page }) => {
+    await openPanel(page, { config: configWith([sized]) });
+    await enterEdit(page);
+    await page.locator('[data-tile-id="a"]').click();
+    const h = (await page.getByTestId('handle-e').boundingBox())!;
+    const g = await grid(page);
+    await drag(page, [h.x + h.width / 2, h.y + h.height / 2], [h.x + h.width / 2 - 5 * g.u, h.y + h.height / 2]);
+    await refused(page);
+    await expectBox(page, '[data-tile-id="a"]', g.box(0, 0, 28, 45));
+  });
+
+  test('小さいグリッドとサイズを合わせられない', async ({ page }) => {
+    await openPanel(page, { config: configWith([sized, { id: 'c', x: 40, y: 0, w: 20, h: 15 }]) });
+    await enterEdit(page);
+    await page.locator('[data-tile-id="a"]').click();
+    await page.getByTestId('toolbar-match').click();
+    await page.locator('[data-tile-id="c"]').click();
+    await page.getByTestId('match-mode-both').click();
+    await refused(page);
+  });
+
+  test('大きくするのはかまわない', async ({ page }) => {
+    await openPanel(page, { config: configWith([sized]) });
+    await enterEdit(page);
+    await page.locator('[data-tile-id="a"]').click();
+    const h = (await page.getByTestId('handle-e').boundingBox())!;
+    const g = await grid(page);
+    await drag(page, [h.x + h.width / 2, h.y + h.height / 2], [h.x + h.width / 2 + 5 * g.u, h.y + h.height / 2]);
+    await expectBox(page, '[data-tile-id="a"]', g.box(0, 0, 33, 45));
+  });
 });

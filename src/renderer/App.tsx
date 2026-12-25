@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { applyQuickSize, findAddSpot, findFreeSpot, matchSize, type MatchMode } from '../shared/layout';
+import { gridUnits } from '../shared/dockGeometry';
+import { applyQuickSize, findAddSpot, findFreeSpot, matchSize, minUnits, type MatchMode } from '../shared/layout';
 import type { SystemStats } from '../shared/stats';
 import { firstMatch, inCategory, matchesQuery, type Category } from '../shared/tileInfo';
 import { GRID_PAD, type QuickSize, type Config, type DockState, type HotkeyStatus, type Point, type Rect, type Settings, type Tile } from '../shared/types';
@@ -114,6 +115,8 @@ export function App() {
       if (e.type === 'shown') setPanelVisible(true);
       if (e.type === 'hidden') setPanelVisible(false);
       if (e.type === 'panel-size') setConfig((c) => (c ? { ...c, settings: { ...c.settings, panelSize: e.panelSize, panelHeight: e.panelHeight } } : c));
+      // 本体が、貼り付けるアプリが入るようにグリッドを広げた
+      if (e.type === 'tiles') setConfig((c) => (c ? { ...c, tiles: e.tiles } : c));
       if (e.type === 'dock-state') {
         setDockStates(e.states);
         if (e.notice) say(info(e.notice));
@@ -261,6 +264,15 @@ export function App() {
   };
 
   const changeRect = (id: string, rect: Rect) => {
+    // 貼り付けるアプリの最小の大きさより小さくはできない（はみ出すので）
+    const min = config.tiles.find((t) => t.id === id)?.dock?.min;
+    if (min) {
+      const need = minUnits(min, gridUnits(config.settings.panelSize, config.settings.panelHeight));
+      if (rect.w < need.w || rect.h < need.h) {
+        say(fail('アプリの最小の大きさより小さくできません'));
+        return;
+      }
+    }
     void commit({ ...config, tiles: config.tiles.map((t) => (t.id === id ? { ...t, ...rect } : t)) });
   };
 
