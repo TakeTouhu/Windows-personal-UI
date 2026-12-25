@@ -68,6 +68,8 @@ export function App() {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [status, setStatus] = useState<StatusState>(EMPTY_STATUS);
   const [dockStates, setDockStates] = useState<Record<string, DockState>>({});
+  /** パネルの縮小率。貼り付けるアプリの最小の大きさ（DIP）を CSS px に直すのに使う */
+  const [zoom, setZoom] = useState(1);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const visibleRef = useRef(panelVisible);
@@ -104,7 +106,8 @@ export function App() {
   );
 
   useEffect(() => {
-    api.getState().then(({ config, notice, hotkeyStatus, visible, dockStates }) => {
+    api.getState().then(({ config, notice, hotkeyStatus, visible, dockStates, zoom }) => {
+      setZoom(zoom ?? 1);
       setConfig(config);
       setDockStates(dockStates ?? {});
       setPanelVisible(visible);
@@ -117,6 +120,7 @@ export function App() {
       if (e.type === 'panel-size') setConfig((c) => (c ? { ...c, settings: { ...c.settings, panelSize: e.panelSize, panelHeight: e.panelHeight } } : c));
       // 本体が、貼り付けるアプリが入るようにグリッドを広げた
       if (e.type === 'tiles') setConfig((c) => (c ? { ...c, tiles: e.tiles } : c));
+      if (e.type === 'zoom') setZoom(e.zoom);
       if (e.type === 'dock-state') {
         setDockStates(e.states);
         if (e.notice) say(info(e.notice));
@@ -264,11 +268,13 @@ export function App() {
   };
 
   const changeRect = (id: string, rect: Rect) => {
-    // 貼り付けるアプリの最小の大きさより小さくはできない（はみ出すので）
-    const min = config.tiles.find((t) => t.id === id)?.dock?.min;
-    if (min) {
-      const need = minUnits(min, gridUnits(config.settings.panelSize, config.settings.panelHeight));
-      if (rect.w < need.w || rect.h < need.h) {
+    // 貼り付けるアプリの最小の大きさより小さくはできない（はみ出すので）。
+    // すでに最小より小さいグリッド（入りきりません）でも、動かす・大きくするのはかまわない
+    const cur = config.tiles.find((t) => t.id === id);
+    const min = cur?.dock?.min;
+    if (cur && min) {
+      const need = minUnits({ width: min.width / zoom, height: min.height / zoom }, gridUnits(config.settings.panelSize, config.settings.panelHeight));
+      if ((rect.w < need.w && rect.w < cur.w) || (rect.h < need.h && rect.h < cur.h)) {
         say(fail('アプリの最小の大きさより小さくできません'));
         return;
       }

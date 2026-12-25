@@ -28,6 +28,8 @@ export interface MockOptions {
   dockWindows?: { title: string }[];
   /** getState の dockStates */
   dockStates?: Record<string, DockState>;
+  /** getState の zoom（パネルの縮小率） */
+  zoom?: number;
 }
 
 /** 本体 API のモックを入れてからパネル画面を開く。呼び出しは window.__calls に記録される。 */
@@ -44,7 +46,7 @@ export async function openPanel(page: Page, opts: MockOptions): Promise<void> {
     w.panelApi = {
       getState: async () => {
         rec('getState', []);
-        return { config: clone(o.config), notice: o.notice ?? null, hotkeyStatus: o.hotkeyStatus ?? ok, visible: o.visible ?? true, dockStates: o.dockStates ?? {} };
+        return { config: clone(o.config), notice: o.notice ?? null, hotkeyStatus: o.hotkeyStatus ?? ok, visible: o.visible ?? true, dockStates: o.dockStates ?? {}, zoom: o.zoom ?? 1 };
       },
       saveConfig: async (c: unknown) => {
         rec('saveConfig', [clone(c)]);

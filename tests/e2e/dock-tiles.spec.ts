@@ -136,3 +136,39 @@ test.describe('アプリの最小の大きさより小さくできない（960×
     await expectBox(page, '[data-tile-id="a"]', g.box(0, 0, 33, 45));
   });
 });
+
+test.describe('入りきらない（最小より小さい）グリッドも、動かしたり大きくしたりはできる', () => {
+  const small = { ...dockTile, dock: { min: { width: 306, height: 493 } } };
+
+  test('空いている場所へ動かせる', async ({ page }) => {
+    await openPanel(page, { config: configWith([small]), dockStates: { a: 'nospace' } });
+    await enterEdit(page);
+    const g = await grid(page);
+    await drag(page, g.pt(10, 10), g.pt(40, 10));
+    const saved = (await calls(page, 'saveConfig')).at(-1)![0] as { tiles: { x: number; w: number }[] };
+    expect(saved.tiles[0]).toMatchObject({ x: 30, w: 20 });
+  });
+
+  test('少しずつ大きくできる（まだ最小に届かなくても）', async ({ page }) => {
+    await openPanel(page, { config: configWith([small]), dockStates: { a: 'nospace' } });
+    await enterEdit(page);
+    await page.locator('[data-tile-id="a"]').click();
+    const h = (await page.getByTestId('handle-e').boundingBox())!;
+    const g = await grid(page);
+    await drag(page, [h.x + h.width / 2, h.y + h.height / 2], [h.x + h.width / 2 + 5 * g.u, h.y + h.height / 2]);
+    await expectBox(page, '[data-tile-id="a"]', g.box(0, 0, 25, 20));
+  });
+});
+
+test('縮小表示（zoom 0.8）のパネルでは、最小の大きさを縮小率で換算する（35×55 目盛りより小さくできない）', async ({ page }) => {
+  const sized = { ...dockTile, w: 35, h: 55, dock: { min: { width: 306, height: 493 } } };
+  await openPanel(page, { config: configWith([sized]), zoom: 0.8 });
+  await enterEdit(page);
+  await page.locator('[data-tile-id="a"]').click();
+  const h = (await page.getByTestId('handle-e').boundingBox())!;
+  const g = await grid(page);
+  // 28 目盛りは等倍なら足りるが、縮小表示では足りない
+  await drag(page, [h.x + h.width / 2, h.y + h.height / 2], [h.x + h.width / 2 - 7 * g.u, h.y + h.height / 2]);
+  await expect(page.getByTestId('toast')).toHaveText('アプリの最小の大きさより小さくできません');
+  expect(await calls(page, 'saveConfig')).toEqual([]);
+});

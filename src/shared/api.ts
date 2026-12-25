@@ -9,6 +9,8 @@ export type PanelEvent =
   | { type: 'hidden' }
   /** ドラッグでウィンドウの大きさが変わった（本体は保存済み） */
   | { type: 'panel-size'; panelSize: number; panelHeight: number }
+  /** パネルの縮小率が変わった */
+  | { type: 'zoom'; zoom: number }
   /** 本体がグリッドを広げた（貼り付けるアプリが入るように） */
   | { type: 'tiles'; tiles: Tile[] }
   /** パネル上に表示するグリッドの状態（tileId ごと）と、知らせること */
@@ -22,6 +24,8 @@ export interface AppState {
   visible: boolean;
   /** パネル上に表示するグリッドの今の状態 */
   dockStates: Record<string, DockState>;
+  /** パネルの縮小率（画面に入らないときは 1 より小さい） */
+  zoom: number;
 }
 
 /** preload が window.panelApi として公開する API。画面はこれ以外で本体に触れない。 */

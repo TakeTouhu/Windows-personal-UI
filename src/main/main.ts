@@ -84,7 +84,7 @@ function start(): void {
    * パネルの大きさが変わったとき・画面から保存したとき・最小の大きさを測ったときに呼ぶ
    */
   const fitDock = (): boolean => {
-    const r = fitDockTiles(config, { width: config.settings.panelSize, height: config.settings.panelHeight });
+    const r = fitDockTiles(config, { width: config.settings.panelSize, height: config.settings.panelHeight }, win.webContents.getZoomFactor());
     if (!r.changed) return false;
     config = r.config;
     controller.send({ type: 'tiles', tiles: config.tiles });
@@ -96,6 +96,7 @@ function start(): void {
     const grown = fitDock();
     store.save(config);
     controller.send({ type: 'panel-size', panelSize, panelHeight });
+    controller.send({ type: 'zoom', zoom: win.webContents.getZoomFactor() });
     if (grown) syncLater();
   });
 
@@ -126,8 +127,8 @@ function start(): void {
           };
           const grown = fitDock();
           store.save(config);
-          // 貼り付けの途中で呼ばれるので、広げたグリッドに置き直すのは処理を終えてから
-          if (grown) setImmediate(() => syncLater());
+          // 広げたグリッドを返し、貼り付けの途中のままそこに置いてもらう
+          return grown ? (config.tiles.find((t) => t.id === tileId) ?? null) : null;
         },
         records: dockRecordFile(app.getPath('userData')),
         emit: (states, notice) => controller.send({ type: 'dock-state', states, notice }),
@@ -208,15 +209,17 @@ function start(): void {
       hotkeyStatus,
       visible: win.isVisible() && !win.isMinimized(),
       dockStates: dock?.states() ?? {},
+      zoom: win.webContents.getZoomFactor(),
     }),
     getConfig: () => config,
     applyConfig: (next) => {
       // ウィンドウ位置と、貼り付けた窓を閉じた印は本体が記録したものが正しい。画面側の値は古いことがある
       config = keepMainOwned(next, config);
-      // 画面の配置が古くて小さくても、貼り付けるアプリが入るまで広げ直す
+      // 大きさ・縮小率を先に反映してから、貼り付けるアプリが入るまで広げ直す（画面の配置が古くて小さくても）
+      controller.apply(config.settings);
+      controller.send({ type: 'zoom', zoom: win.webContents.getZoomFactor() });
       fitDock();
       store.save(config);
-      controller.apply(config.settings);
       syncDock();
       applyLoginItem();
       hotkeyStatus = registerHotkeys();

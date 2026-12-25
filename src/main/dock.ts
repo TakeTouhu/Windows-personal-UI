@@ -37,8 +37,11 @@ export interface DockDeps {
   toScreen(r: Box): PxBox;
   /** 利用者が窓を閉じた・「開く」を押した（本体の設定に保存する） */
   setClosed(tileId: string, closed: boolean): void;
-  /** 貼り付けたときに測ったアプリの最小の見える大きさ（CSS px。本体の設定に保存する） */
-  setMin(tileId: string, min: { width: number; height: number }): void;
+  /**
+   * 貼り付けたときに測ったアプリの最小の見える大きさ（DIP。本体の設定に保存する）。
+   * 本体がグリッドを広げたら、広げたタイルを返す（そのまま置くため）
+   */
+  setMin(tileId: string, min: { width: number; height: number }): Tile | null;
   records: { load(): DockRecord[]; save(r: DockRecord[]): void };
   /** 状態が変わったとき・お知らせがあるときに画面へ */
   emit(states: Record<string, DockState>, notice: string | null): void;
@@ -59,8 +62,8 @@ interface Slot {
   noticed: boolean;
   /** こちらで常に手前にした */
   topmost: boolean;
-  /** 貼り付けたときに測った最小の見える枠（画素）。測れなかったら null */
-  minPx: { width: number; height: number } | null;
+  /** 貼り付けたときに測った最小の見える枠（DIP。モニターの倍率に左右されない）。測れなかったら null */
+  minDip: { width: number; height: number } | null;
   /** 起動して窓を待っている間: 起動した時刻と、その前からあった窓。title があれば、そのタイトルの窓だけを待つ */
   start: { since: number; before: Set<Hwnd>; title?: string } | null;
 }
@@ -119,7 +122,7 @@ export class DockManager {
       const s = this.slots.get(tileId);
       if (s) s.tile = tile;
       else {
-        const slot: Slot = { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, stale: false, noticed: false, topmost: false, minPx: null, start: null };
+        const slot: Slot = { tile, id, key: keyOf(tile), hwnd: null, state: 'missing', placed: null, stale: false, noticed: false, topmost: false, minDip: null, start: null };
         this.slots.set(tileId, slot);
         added.add(slot);
       }
@@ -395,7 +398,7 @@ export class DockManager {
 
   /**
    * アプリの最小の見える大きさを測る: グリッドの左上に 1×1 で置くと、アプリの最小の大きさまでしか縮まない。
-   * 測れたら CSS px に直して本体に知らせる（グリッドを広げるため）
+   * 測れたら DIP に直して本体に知らせる（グリッドを広げるため）。本体が広げたら、そのグリッドに置く
    */
   private measure(s: Slot): void {
     const win = this.deps.win;
@@ -405,17 +408,17 @@ export class DockManager {
     if (!this.q(() => win.place(h, { x: want.x, y: want.y, width: 1, height: 1 }), false)) return;
     const f = this.q(() => win.frame(h), null);
     if (!f || f.width <= 1 || f.height <= 1) return;
-    s.minPx = { width: f.width, height: f.height };
-    const k = this.scale() * geom.zoom;
-    this.deps.setMin(s.tile.id, { width: Math.round(f.width / k), height: Math.round(f.height / k) });
+    const k = this.scale();
+    s.minDip = { width: f.width / k, height: f.height / k };
+    const grown = this.deps.setMin(s.tile.id, { width: Math.round(s.minDip.width), height: Math.round(s.minDip.height) });
+    if (grown) s.tile = grown;
   }
 
-  /** アプリの最小の見える大きさ（画素）。測った値、なければ保存してある値 */
+  /** アプリの最小の見える大きさ（画素）。測った値、なければ保存してある値を、今のモニターの倍率で */
   private minPxOf(s: Slot): { width: number; height: number } | null {
-    if (s.minPx) return s.minPx;
-    const m = s.tile.dock?.min;
+    const m = s.minDip ?? s.tile.dock?.min;
     if (!m) return null;
-    const k = this.scale() * this.geom!.zoom;
+    const k = this.scale();
     return { width: Math.round(m.width * k), height: Math.round(m.height * k) };
   }
 

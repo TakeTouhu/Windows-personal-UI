@@ -52,7 +52,7 @@ export interface DockPrefs {
   window?: string;
   /** 利用者が貼り付けた窓を閉じた。「開く」を押すまで自動では起動しない（本体が持ち主） */
   closed?: boolean;
-  /** アプリの最小の見える大きさ（CSS px）。貼り付けたときに測る（本体が持ち主） */
+  /** アプリの最小の見える大きさ（DIP。縮小表示やモニターの倍率に左右されない）。貼り付けたときに測る（本体が持ち主） */
   min?: { width: number; height: number };
 }
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DockManager } from '../../src/main/dock';
 import { calcTile, deps, fakeApi, fakeWin, GEOM, PLACED, WANT } from './dockFakes';
 
@@ -492,7 +492,7 @@ describe('DockManager: アプリの最小の大きさ（グリッドからはみ
   /** 最小 320×500 の電卓（見える枠は 306×493） */
   const big = () => fakeWin(1, {}, { min: { width: 320, height: 500 } });
 
-  it('貼り付けるとき、グリッドの左上に 1×1 で置いて最小の見える枠を測り、CSS px で知らせる', () => {
+  it('貼り付けるとき、グリッドの左上に 1×1 で置いて最小の見える枠を測り、DIP で知らせる', () => {
     const f = fakeApi([big()]);
     const t = deps(f.api);
     new DockManager(t.d).update([calcTile()], GEOM);
@@ -500,11 +500,37 @@ describe('DockManager: アプリの最小の大きさ（グリッドからはみ
     expect(t.d.setMin).toHaveBeenCalledWith('c', { width: 306, height: 493 });
   });
 
-  it('縮小表示（zoom 0.5）では、CSS px に直すと 2 倍になる', () => {
+  it('縮小表示（zoom 0.5）でも、知らせる値は縮小率に左右されない（DIP）', () => {
     const f = fakeApi([big()]);
     const t = deps(f.api);
     new DockManager(t.d).update([calcTile()], { ...GEOM, bounds: { ...GEOM.bounds, width: 480, height: 469 }, zoom: 0.5 });
-    expect(t.d.setMin).toHaveBeenCalledWith('c', { width: 612, height: 986 });
+    expect(t.d.setMin).toHaveBeenCalledWith('c', { width: 306, height: 493 });
+  });
+
+  it('表示倍率の違うモニターへ動かしたら、そのモニターの倍率で入るかを判断する', () => {
+    const f = fakeApi([big()]);
+    const t = deps(f.api);
+    const scaled = (k: number) => (r: { x: number; y: number; width: number; height: number }) => ({ x: Math.round(r.x * k), y: Math.round(r.y * k), width: Math.round(r.width * k), height: Math.round(r.height * k) });
+    t.d.toScreen = scaled(1.5);
+    const m = new DockManager(t.d);
+    // 150% で測った最小の見える枠 306×493 px = 204×329 DIP。20×30 のグリッドは 150% で 321×494 px → 入る
+    m.update([calcTile({ window: '電卓' }, { h: 30 })], GEOM);
+    expect(t.lastState()).toEqual({ c: 'docked' });
+    // 100% のモニターへ。アプリの最小も 100% の大きさ（218×336 px の窓 = 見える枠 204×329）になる。グリッドは 214×329 px → 入る
+    t.d.toScreen = scaled(1);
+    f.wins[0].min = { width: 218, height: 336 };
+    m.update([calcTile({ window: '電卓' }, { h: 30 })], { ...GEOM, bounds: { ...GEOM.bounds, x: 2000 } });
+    expect(t.lastState()).toEqual({ c: 'docked' });
+  });
+
+  it('測った直後に本体がグリッドを広げたら、広げたグリッドにそのまま置く（いったん隠して戻すことはしない）', () => {
+    const f = fakeApi([big()]);
+    const t = deps(f.api);
+    t.d.setMin = vi.fn(() => calcTile({ window: '電卓', min: { width: 306, height: 493 } }, { w: 28, h: 45 }));
+    new DockManager(t.d).update([calcTile()], GEOM);
+    expect(f.of('minimize')).toEqual([]);
+    expect(f.of('place')).toHaveLength(1);
+    expect(t.lastState()).toEqual({ c: 'docked' });
   });
 
   it('表示倍率 150%（DIP の 1.5 倍の画素）では、1.5 で割る', () => {
