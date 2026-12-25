@@ -1,6 +1,6 @@
 import type { SystemStats } from './stats';
 import type { TargetInfo } from './tileInfo';
-import type { Config, DockState, HotkeyStatus, InstalledApp, LaunchResult, Target } from './types';
+import type { Config, DockState, HotkeyStatus, InstalledApp, LaunchResult, Target, Tile } from './types';
 
 export type ImportResult = { ok: true; config: Config; dropped: number } | { ok: false; error: string };
 
@@ -9,6 +9,8 @@ export type PanelEvent =
   | { type: 'hidden' }
   /** ドラッグでウィンドウの大きさが変わった（本体は保存済み） */
   | { type: 'panel-size'; panelSize: number; panelHeight: number }
+  /** 本体がグリッドを広げた（貼り付けるアプリが入るように） */
+  | { type: 'tiles'; tiles: Tile[] }
   /** パネル上に表示するグリッドの状態（tileId ごと）と、知らせること */
   | { type: 'dock-state'; states: Record<string, DockState>; notice: string | null };
 

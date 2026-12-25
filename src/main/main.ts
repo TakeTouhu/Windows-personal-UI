@@ -11,6 +11,7 @@ import { launch, splitArgs, type LaunchDeps } from './launcher';
 import { loginItemPath } from './loginItem';
 import { createPanelWindow, PanelController } from './panelWindow';
 import { keepMainOwned } from '../shared/windowFit';
+import { fitDockTiles } from './dockFit';
 import { DOCK_POLL_MS, DockManager, type PanelGeom } from './dock';
 import { dockRecordFile } from './dockRecords';
 import { loadWinApi } from './win/dockWindow';
@@ -78,10 +79,24 @@ function start(): void {
     config = { ...config, settings: { ...config.settings, windowPosition: p } };
     store.save(config);
   });
+  /**
+   * 貼り付けるアプリが入るまでグリッドを広げる。広げたら画面に送る（保存は呼び出し側）。
+   * パネルの大きさが変わったとき・画面から保存したとき・最小の大きさを測ったときに呼ぶ
+   */
+  const fitDock = (): boolean => {
+    const r = fitDockTiles(config, { width: config.settings.panelSize, height: config.settings.panelHeight });
+    if (!r.changed) return false;
+    config = r.config;
+    controller.send({ type: 'tiles', tiles: config.tiles });
+    return true;
+  };
+  let syncLater: () => void = () => {};
   controller.onResized(({ panelSize, panelHeight, position }) => {
     config = { ...config, settings: { ...config.settings, panelSize, panelHeight, windowPosition: position } };
+    const grown = fitDock();
     store.save(config);
     controller.send({ type: 'panel-size', panelSize, panelHeight });
+    if (grown) syncLater();
   });
 
   // パネル上に表示するグリッド（Windows のみ）。ほかの OS ではクリックで起動と同じに動く
@@ -109,7 +124,10 @@ function start(): void {
             ...config,
             tiles: config.tiles.map((t) => (t.id === tileId && displayOf(t) === 'dock' ? { ...t, dock: { ...t.dock, min } } : t)),
           };
+          const grown = fitDock();
           store.save(config);
+          // 貼り付けの途中で呼ばれるので、広げたグリッドに置き直すのは処理を終えてから
+          if (grown) setImmediate(() => syncLater());
         },
         records: dockRecordFile(app.getPath('userData')),
         emit: (states, notice) => controller.send({ type: 'dock-state', states, notice }),
@@ -133,6 +151,7 @@ function start(): void {
       poll = null;
     }
   };
+  syncLater = syncDock;
   if (dock) {
     win.on('move', syncDock);
     win.on('resize', syncDock);
@@ -194,6 +213,8 @@ function start(): void {
     applyConfig: (next) => {
       // ウィンドウ位置と、貼り付けた窓を閉じた印は本体が記録したものが正しい。画面側の値は古いことがある
       config = keepMainOwned(next, config);
+      // 画面の配置が古くて小さくても、貼り付けるアプリが入るまで広げ直す
+      fitDock();
       store.save(config);
       controller.apply(config.settings);
       syncDock();

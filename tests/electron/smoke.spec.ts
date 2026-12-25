@@ -63,7 +63,7 @@ test('ウィンドウを動かすと位置が保存され、画面側の古い�
   await app.close();
 });
 
-test('横幅と「常に手前」を保存すると、ウィンドウに反映される', async () => {
+test('幅・高さと「常に手前」を保存すると、ウィンドウに反映される', async () => {
   const app = await launchApp();
   const win = await app.firstWindow();
   await expect(win.getByTestId('tile')).toHaveCount(5);
@@ -71,14 +71,15 @@ test('横幅と「常に手前」を保存すると、ウィンドウに反映�
   await win.evaluate(async () => {
     const s = await window.panelApi.getState();
     s.config.settings.panelSize = 720;
+    s.config.settings.panelHeight = 600;
     s.config.settings.alwaysOnTop = true;
     await window.panelApi.saveConfig(s.config);
   });
   const b = await bounds(app);
   expect(b.width).toBeLessThan(before.width);
-  expect(b.width / b.height).toBeCloseTo(720 / 758, 2);
+  expect(b.width / b.height).toBeCloseTo(720 / 600, 2);
   expect((await winState(app)).onTop).toBe(true);
-  expect(savedConfig().settings).toMatchObject({ panelSize: 720, alwaysOnTop: true });
+  expect(savedConfig().settings).toMatchObject({ panelSize: 720, panelHeight: 600, alwaysOnTop: true });
   await app.close();
 });
 
